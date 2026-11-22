@@ -1,0 +1,36 @@
+{
+  "rules": {
+    "volunteers": {
+      ".read": "auth != null && (root.child('volunteers').child(auth.uid).child('role').val() === 'manager' || root.child('volunteers').child(auth.uid).child('role').val() === 'supervisor')",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('volunteers').child(auth.uid).child('role').val() === 'manager' || root.child('volunteers').child(auth.uid).child('role').val() === 'supervisor')",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['uid', 'name', 'status', 'avatarId', 'accessoryId', 'workstation', 'updatedAt'])",
+        "uid": { ".validate": "newData.val() === auth.uid" },
+        "role": { ".validate": "newData.val() === data.val() || (!data.exists() && newData.val() === 'volunteer')" },
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+        "status": { ".validate": "(newData.val() === 'Busy' || newData.val() === 'Helping' || newData.val() === 'No Task') && ((!newData.parent().child('shiftStatus').exists() && (newData.parent().child('onShift').val() !== false || newData.val() === 'No Task')) || (newData.parent().child('shiftStatus').val() === 'ON_SHIFT' && newData.parent().child('onShift').val() === true) || ((newData.parent().child('shiftStatus').val() === 'ON_BREAK' || newData.parent().child('shiftStatus').val() === 'OFF_SHIFT') && newData.val() === 'No Task'))" },
+        "onShift": { ".validate": "newData.isBoolean() && (!newData.parent().child('shiftStatus').exists() || (newData.parent().child('shiftStatus').val() === 'OFF_SHIFT' && newData.val() === false) || ((newData.parent().child('shiftStatus').val() === 'ON_SHIFT' || newData.parent().child('shiftStatus').val() === 'ON_BREAK') && newData.val() === true))" },
+        "shiftStatus": { ".validate": "(newData.val() === 'ON_SHIFT' || newData.val() === 'ON_BREAK' || newData.val() === 'OFF_SHIFT') && (newData.val() === 'OFF_SHIFT' || newData.parent().child('shiftStartedAt').isNumber())" },
+        "shiftStartedAt": { ".validate": "newData.isNumber()" },
+        "shiftWorkedMs": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "workPeriodStartedAt": { ".validate": "newData.isNumber()" },
+        "avatarId": { ".validate": "newData.val() === 'sparkles' || newData.val() === 'bolt' || newData.val() === 'sun' || newData.val() === 'flower' || newData.val() === 'rocket' || newData.val() === 'heart' || newData.val() === 'lightbulb' || newData.val() === 'leaf' || newData.val() === 'palette' || newData.val() === 'star' || newData.val() === 'helping' || newData.val() === 'music'" },
+        "accessoryId": { ".validate": "newData.val() === 'none' || newData.val() === 'glasses' || newData.val() === 'cap' || newData.val() === 'hijab' || newData.val() === 'headband' || newData.val() === 'bow' || newData.val() === 'headphones'" },
+        "workstation": { ".validate": "(newData.val() === 'Unassigned' || newData.val() === 'Main Stage' || newData.val() === 'Registration' || newData.val() === 'Aid Station' || newData.val() === 'Starting Point' || newData.val() === 'Information Desk') && ((!newData.parent().child('shiftStatus').exists() && (newData.parent().child('onShift').val() !== false || newData.val() === 'Unassigned')) || (newData.parent().child('shiftStatus').val() !== 'OFF_SHIFT' || newData.val() === 'Unassigned'))" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+    "stats": {
+      ".read": "auth != null",
+      ".write": "auth != null && (root.child('volunteers').child(auth.uid).child('role').val() === 'manager' || root.child('volunteers').child(auth.uid).child('role').val() === 'supervisor')",
+      ".validate": "newData.hasChildren(['helpingVolunteersCount', 'onShiftCount'])",
+      "helpingVolunteersCount": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+      "onShiftCount": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+      "totalCount": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+      "onBreakCount": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+      "$other": { ".validate": false }
+    }
+  }
+}
