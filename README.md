@@ -49,8 +49,3 @@ npm run ios
 ```
 
 The iOS command requires macOS with an available iOS simulator. The Android command requires an Android emulator or connected device. Configure valid Firebase credentials and enable the required Firebase services before testing sign-in and shared data.
-
-## Submission materials
-
-- Put the technical report, architecture diagrams, flowcharts, and project proposal in [`docs/`](docs/).
-- Put Week 10 showcase materials such as posters, slides, screenshots, and demo videos in [`assets/`](assets/). Existing app artwork in that directory is used by the app and should be preserved.
