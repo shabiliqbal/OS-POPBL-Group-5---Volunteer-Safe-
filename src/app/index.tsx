@@ -1,6 +1,7 @@
+/** Volunteer profile screen: handles account access, profile setup, shift state, and live status updates. */
 import { useEffect, useState } from 'react';
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { auth } from '../../firebaseConfig';
@@ -11,8 +12,8 @@ import { getNowTimestamp, saveVolunteerProfile, updateVolunteerAvatar, updateVol
 import type { AvatarId } from '../components/volunteer-avatar';
 
 const statusOptions: { value: VolunteerStatus; detail: string; color: string; tint: string }[] = [
-  { value: 'Busy', detail: 'I’m tied up right now', color: OutdoorPalette.orange, tint: '#3B241D' },
-  { value: 'Helping', detail: 'I’m ready to help', color: OutdoorPalette.emerald, tint: '#153326' },
+  { value: 'Busy', detail: 'I’m tied up right now', color: OutdoorPalette.orange, tint: '#3D2D12' },
+  { value: 'Helping', detail: 'I’m ready to help', color: OutdoorPalette.emerald, tint: '#2A3C14' },
   { value: 'No Task', detail: 'I’m between tasks', color: OutdoorPalette.secondaryText, tint: OutdoorPalette.shiftOffSurface },
 ];
 
@@ -186,21 +187,29 @@ export default function VolunteerScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.eyebrow}>LOGIRUN</Text>
-          <Text style={styles.title}>{creatingAccount ? 'Create your account' : 'Welcome back'}</Text>
-          <Text style={styles.subtitle}>{creatingAccount ? 'Sign up once, then use the same account on your devices.' : 'Sign in to update your status and see the volunteer team.'}</Text>
+          <View style={styles.loginBrand}>
+            <View style={styles.loginBrandMark}><Image source={require('../../public/runner-bg.jpg')} style={styles.brandLogo} /></View>
+            <Text style={styles.loginBrandName}>VOLUNTEER SAFE</Text>
+          </View>
+          <View style={styles.loginIntro}>
+            <Text style={styles.eyebrow}>YOUR TEAM, IN SYNC</Text>
+            <Text style={styles.title}>{creatingAccount ? 'Good things start\nwith showing up.' : 'Welcome\nback.'}</Text>
+            <Text style={styles.subtitle}>{creatingAccount ? 'Join your volunteer crew and make every helping hand count.' : 'Your crew is counting on you. Sign in to check in.'}</Text>
+          </View>
           <View style={styles.setupCard}>
-            <Text style={styles.inputLabel}>Email</Text>
-            <TextInput accessibilityLabel="Email" autoCapitalize="none" autoComplete="email" keyboardType="email-address" onChangeText={(value) => { setEmail(value); setMessage(null); }} placeholder="you@example.com" placeholderTextColor="#9AA59E" style={styles.nameInput} value={email} />
-            <Text style={[styles.inputLabel, styles.secondLabel]}>Password</Text>
-            <TextInput accessibilityLabel="Password" autoCapitalize="none" autoComplete={creatingAccount ? 'new-password' : 'current-password'} onChangeText={(value) => { setPassword(value); setMessage(null); }} onSubmitEditing={submitAccount} placeholder="At least 6 characters" placeholderTextColor="#9AA59E" secureTextEntry style={styles.nameInput} value={password} />
+            <View style={styles.authSwitch}>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: creatingAccount }} onPress={() => { setCreatingAccount(true); setMessage(null); }} style={[styles.authSwitchButton, creatingAccount && styles.authSwitchSelected]}><Text style={[styles.authSwitchText, creatingAccount && styles.authSwitchTextSelected]}>Create account</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: !creatingAccount }} onPress={() => { setCreatingAccount(false); setMessage(null); }} style={[styles.authSwitchButton, !creatingAccount && styles.authSwitchSelected]}><Text style={[styles.authSwitchText, !creatingAccount && styles.authSwitchTextSelected]}>Sign in</Text></Pressable>
+            </View>
+            <Text style={styles.inputLabel}>EMAIL ADDRESS</Text>
+            <TextInput accessibilityLabel="Email" autoCapitalize="none" autoComplete="email" keyboardType="email-address" onChangeText={(value) => { setEmail(value); setMessage(null); }} placeholder="you@example.com" placeholderTextColor="#77818D" style={styles.nameInput} value={email} />
+            <Text style={[styles.inputLabel, styles.secondLabel]}>PASSWORD</Text>
+            <TextInput accessibilityLabel="Password" autoCapitalize="none" autoComplete={creatingAccount ? 'new-password' : 'current-password'} onChangeText={(value) => { setPassword(value); setMessage(null); }} onSubmitEditing={submitAccount} placeholder={creatingAccount ? 'At least 6 characters' : 'Enter your password'} placeholderTextColor="#77818D" secureTextEntry style={styles.nameInput} value={password} />
             <Pressable accessibilityRole="button" disabled={busy} onPress={submitAccount} style={({ pressed }) => [styles.continueButton, pressed && styles.pressed, busy && styles.disabledButton]}>
               {busy ? <ActivityIndicator color={OutdoorPalette.asphalt} /> : <Text style={styles.continueButtonText}>{creatingAccount ? 'Create account' : 'Sign in'}</Text>}
             </Pressable>
+            <Text style={styles.secureNote}><Text style={styles.secureDot}>●</Text> Your account keeps your team connected</Text>
           </View>
-          <Pressable onPress={() => { setCreatingAccount(!creatingAccount); setMessage(null); }} style={styles.switchMode}>
-            <Text style={styles.switchModeText}>{creatingAccount ? 'Already have an account? Sign in' : 'New volunteer? Create an account'}</Text>
-          </Pressable>
           {message ? <Text accessibilityRole="alert" style={styles.errorMessage}>{message}</Text> : null}
         </ScrollView>
       </SafeAreaView>
@@ -234,10 +243,14 @@ export default function VolunteerScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topRow}>
-          <View style={styles.topCopy}><Text style={styles.eyebrow}>YOUR VOLUNTEER PROFILE</Text><Text style={styles.title}>How’s your day going?</Text></View>
+          <View style={styles.profileBrand}>
+            <View style={styles.profileBrandMark}><Image source={require('../../public/runner-bg.jpg')} style={styles.brandLogo} /></View>
+            <Text style={styles.profileBrandName}>VOLUNTEER SAFE<Text style={styles.profileBrandSub}> / PROFILE</Text></Text>
+          </View>
           <Pressable onPress={leaveAccount} accessibilityRole="button" style={styles.signOutButton}><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
-        <Text style={styles.subtitle}>Let the team know what you can take on.</Text>
+        <View style={styles.profileIntro}><Text style={styles.eyebrow}>YOUR GAME DAY ACCOUNT</Text><Text style={styles.title}>PROFILE CHECK-IN</Text></View>
+        <Text style={styles.subtitle}>Keep your station and availability up to date.</Text>
         <View style={styles.profileCard}>
           <VolunteerAvatar avatarId={profile.avatarId} size={52} />
           <View style={styles.profileCopy}><Text style={styles.profileName}>{profile.name}</Text><Text style={styles.profileCaption}>{user.email}</Text></View>
@@ -245,7 +258,7 @@ export default function VolunteerScreen() {
         </View>
         <View style={styles.avatarControls}>
           <View style={styles.avatarControlCopy}>
-            <Text style={styles.avatarControlTitle}>Your character</Text>
+            <Text style={styles.avatarControlTitle}>YOUR AVATAR</Text>
             <Text style={styles.avatarControlHint}>Choose the portrait that feels like you.</Text>
           </View>
           <Pressable accessibilityRole="button" onPress={() => setAvatarPickerOpen(!avatarPickerOpen)} style={styles.changeAvatarButton}>
@@ -260,7 +273,7 @@ export default function VolunteerScreen() {
         ) : null}
         <View style={styles.workstationHeading}>
           <View style={styles.workstationHeadingCopy}>
-            <Text style={styles.sectionTitle}>Your workstation</Text>
+            <Text style={styles.sectionTitle}>YOUR STATION</Text>
             <Text style={styles.sectionSubtitle}>{profile.onShift ? 'Choose where you are helping today.' : 'Go on shift to choose a workstation.'}</Text>
           </View>
           {savingWorkstation ? <ActivityIndicator size="small" color={OutdoorPalette.neon} /> : null}
@@ -275,7 +288,7 @@ export default function VolunteerScreen() {
             );
           })}
         </View>
-        <Text style={styles.sectionTitle}>Set your status</Text>
+        <Text style={styles.sectionTitle}>SET YOUR STATUS</Text>
         <Text style={styles.sectionSubtitle}>{profile.shiftStatus === 'ON_SHIFT' ? 'Your choice appears on the live team dashboard.' : profile.shiftStatus === 'ON_BREAK' ? 'Resume your shift to update your availability.' : 'Go on shift to update your availability.'}</Text>
         <View style={styles.options}>
           {statusOptions.map((option) => {
@@ -302,11 +315,28 @@ export default function VolunteerScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: OutdoorPalette.asphalt },
   content: { paddingHorizontal: 22, paddingTop: 24, paddingBottom: 36, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  loginBrand: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 42 },
+  loginBrandMark: { width: 34, height: 34, borderRadius: 12, backgroundColor: OutdoorPalette.asphalt, overflow: 'hidden' },
+  brandLogo: { width: '100%', height: '100%' },
+  loginBrandName: { color: OutdoorPalette.text, fontSize: 13, fontWeight: '900', letterSpacing: 2 },
+  loginIntro: { marginBottom: 24 },
+  authSwitch: { flexDirection: 'row', padding: 4, backgroundColor: OutdoorPalette.asphalt, borderRadius: 14, marginBottom: 24 },
+  authSwitchButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+  authSwitchSelected: { backgroundColor: OutdoorPalette.raised },
+  authSwitchText: { color: OutdoorPalette.mutedText, fontSize: 12, fontWeight: '700' },
+  authSwitchTextSelected: { color: OutdoorPalette.text },
+  secureNote: { color: OutdoorPalette.mutedText, fontSize: 11, textAlign: 'center', marginTop: 16 },
+  secureDot: { color: OutdoorPalette.emerald, fontSize: 9 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   topCopy: { flex: 1 },
+  profileBrand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  profileBrandMark: { width: 30, height: 30, borderRadius: 10, backgroundColor: OutdoorPalette.asphalt, overflow: 'hidden' },
+  profileBrandName: { color: OutdoorPalette.text, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  profileBrandSub: { color: OutdoorPalette.secondaryText, fontSize: 8, fontWeight: '700' },
+  profileIntro: { marginTop: 26, marginBottom: 3 },
   eyebrow: { color: OutdoorPalette.neon, fontSize: 11, fontWeight: '800', letterSpacing: 1.8, marginBottom: 10 },
-  title: { color: OutdoorPalette.text, fontSize: 30, fontWeight: '800', letterSpacing: -1.1, lineHeight: 36 },
+  title: { color: OutdoorPalette.text, fontSize: 30, fontWeight: '900', letterSpacing: -0.6, lineHeight: 36 },
   subtitle: { color: OutdoorPalette.secondaryText, fontSize: 15, marginTop: 8, marginBottom: 25 },
   setupCard: { backgroundColor: OutdoorPalette.charcoal, borderRadius: 20, borderWidth: 1, borderColor: OutdoorPalette.border, padding: 18 },
   inputLabel: { color: OutdoorPalette.text, fontSize: 12, fontWeight: '700', marginBottom: 8 },
@@ -358,9 +388,9 @@ const styles = StyleSheet.create({
   syncDot: { height: 7, width: 7, borderRadius: 4, backgroundColor: OutdoorPalette.emerald },
   syncText: { color: OutdoorPalette.secondaryText, fontSize: 11 },
   errorMessage: { color: OutdoorPalette.orange, fontSize: 12, lineHeight: 18, marginTop: 10, textAlign: 'center' },
-  tipCard: { flexDirection: 'row', gap: 12, backgroundColor: '#382116', borderWidth: 1, borderColor: '#67331F', borderRadius: 17, padding: 16, marginTop: 28 },
-  tipIcon: { color: OutdoorPalette.orange, fontSize: 19, fontWeight: '800' },
+  tipCard: { flexDirection: 'row', gap: 12, backgroundColor: OutdoorPalette.charcoal, borderWidth: 1, borderColor: OutdoorPalette.border, borderRadius: 17, padding: 16, marginTop: 28 },
+  tipIcon: { color: OutdoorPalette.neon, fontSize: 19, fontWeight: '800' },
   tipCopy: { flex: 1 },
-  tipTitle: { color: OutdoorPalette.orange, fontSize: 12, fontWeight: '700' },
+  tipTitle: { color: OutdoorPalette.neon, fontSize: 12, fontWeight: '700' },
   tipBody: { color: OutdoorPalette.secondaryText, fontSize: 11, lineHeight: 17, marginTop: 5 },
 });

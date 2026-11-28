@@ -1,3 +1,4 @@
+/** Browser-specific tab navigation implementation for the application. */
 import {
   Tabs,
   TabList,
@@ -6,103 +7,126 @@ import {
   TabTriggerSlotProps,
   TabListProps,
 } from 'expo-router/ui';
-import { Pressable, View, StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Image, Pressable, View, StyleSheet, useWindowDimensions, type ImageStyle } from 'react-native';
 
-import { MaxContentWidth, OutdoorPalette, Spacing } from '@/constants/theme';
+import { OutdoorPalette, Spacing } from '@/constants/theme';
 
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
+const DESKTOP_BREAKPOINT = 900;
+const runnerBlendStyle = { mixBlendMode: 'lighten', userSelect: 'none' } as unknown as ImageStyle;
+
 export default function AppTabs() {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= DESKTOP_BREAKPOINT;
+
   return (
-    <Tabs>
-      <TabSlot style={{ height: '100%' }} />
+    <Tabs style={[styles.shell, isDesktop && styles.desktopShell]}>
       <TabList asChild>
-        <CustomTabList>
+        <CustomTabList isDesktop={isDesktop}>
           <TabTrigger name="index" href="/" asChild>
-            <TabButton>Volunteer</TabButton>
+            <TabButton isDesktop={isDesktop}>Profile</TabButton>
           </TabTrigger>
           <TabTrigger name="dashboard" href="/dashboard" asChild>
-            <TabButton>Dashboard</TabButton>
+            <TabButton isDesktop={isDesktop}>Dashboard</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
+      <TabSlot style={styles.slot} />
     </Tabs>
   );
 }
 
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+export function TabButton({ children, isFocused, isDesktop, ...props }: TabTriggerSlotProps & { isDesktop: boolean }) {
   const { ref: _ref, ...pressableProps } = props;
+  const [scale] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    Animated.spring(scale, { toValue: isFocused ? 1.015 : 1, damping: 16, stiffness: 190, useNativeDriver: false }).start();
+  }, [isFocused, scale]);
+
+  function animatePress(toValue: number) {
+    Animated.spring(scale, { toValue, damping: 14, stiffness: 230, useNativeDriver: false }).start();
+  }
+
   return (
-    <Pressable {...pressableProps} style={({ pressed }) => pressed && styles.pressed}>
+    <Pressable {...pressableProps} onPressIn={() => animatePress(0.97)} onPressOut={() => animatePress(isFocused ? 1.015 : 1)} style={[styles.buttonPressable, isDesktop && styles.desktopButton]}>
+      <Animated.View style={[styles.animatedButton, isDesktop && styles.desktopButton, { transform: [{ scale }] }]}>
         <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={[styles.tabButtonView, isFocused && styles.tabButtonSelected]}>
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'} style={isFocused && styles.tabButtonSelectedText}>
-          {children}
-        </ThemedText>
-      </ThemedView>
+          type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
+          style={[styles.tabButtonView, isDesktop && styles.desktopTabButton, isFocused && styles.tabButtonSelected]}>
+          <View style={styles.tabLabelRow}>
+            <ThemedText type="smallBold" themeColor={isFocused ? 'text' : 'textSecondary'} style={isFocused && styles.tabButtonSelectedText}>
+              {children}
+            </ThemedText>
+            {isFocused && isDesktop ? <View style={styles.activeMark} /> : null}
+          </View>
+        </ThemedView>
+      </Animated.View>
     </Pressable>
   );
 }
 
-export function CustomTabList(props: TabListProps) {
+export function CustomTabList(props: TabListProps & { isDesktop: boolean }) {
+  const { isDesktop, ...tabListProps } = props;
   return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          LogiRun
-        </ThemedText>
-
-        {props.children}
-
-        <View style={styles.externalPressable}>
+    <View {...tabListProps} style={[styles.tabListContainer, isDesktop ? styles.desktopNav : styles.mobileNav]}>
+      <ThemedView type="backgroundElement" style={[styles.innerContainer, isDesktop ? styles.desktopInner : styles.mobileInner]}>
+        {isDesktop ? <View style={styles.brand}>
+          <View style={styles.brandMark}><Image source={require('../../public/runner-bg.jpg')} resizeMode="cover" style={styles.brandLogo} /></View>
+          <ThemedText type="smallBold" style={styles.brandText}>VOLUNTEER SAFE</ThemedText>
+        </View> : null}
+        <View style={[styles.links, isDesktop ? styles.desktopLinks : styles.mobileLinks]}>{tabListProps.children}</View>
+        {isDesktop ? <View style={styles.runnerSpace}>
+          <Image
+            source={{ uri: '/runner-bg.jpg' }}
+            resizeMode="contain"
+            pointerEvents="none"
+            accessible={false}
+            style={[styles.runnerImage, runnerBlendStyle]}
+          />
+        </View> : null}
+        {isDesktop ? <View style={[styles.liveIndicator, styles.desktopLiveIndicator]}>
           <View style={styles.liveDot} />
-          <ThemedText type="small" themeColor="textSecondary">LIVE</ThemedText>
-        </View>
+          <ThemedText type="small" themeColor="textSecondary">LIVE EVENT</ThemedText>
+        </View> : null}
       </ThemedView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  tabListContainer: {
-    position: 'absolute',
-    width: '100%',
-    padding: Spacing.three,
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
-  innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexGrow: 1,
-    gap: Spacing.two,
-    maxWidth: MaxContentWidth,
-  },
-  brandText: {
-    marginRight: 'auto',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
-  },
+  shell: { flex: 1, minHeight: '100%', backgroundColor: OutdoorPalette.asphalt },
+  desktopShell: { flexDirection: 'row' },
+  slot: { flex: 1, minWidth: 0, height: '100%' },
+  tabListContainer: { zIndex: 10, alignItems: 'center' },
+  desktopNav: { width: 244, height: '100%', flexShrink: 0, padding: Spacing.three, borderRightWidth: 1, borderRightColor: OutdoorPalette.border, overflow: 'hidden' },
+  mobileNav: { position: 'absolute', left: 0, right: 0, bottom: 8, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  innerContainer: { backgroundColor: OutdoorPalette.charcoal, borderColor: OutdoorPalette.border, borderWidth: 1 },
+  desktopInner: { flex: 1, width: '100%', borderRadius: 20, padding: Spacing.three, alignItems: 'stretch', overflow: 'hidden' },
+  mobileInner: { width: '100%', maxWidth: 600, minHeight: 66, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  brand: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 },
+  brandMark: { width: 30, height: 30, borderRadius: 10, backgroundColor: OutdoorPalette.asphalt, overflow: 'hidden' },
+  brandLogo: { width: '100%', height: '100%' },
+  brandText: { color: OutdoorPalette.text, fontSize: 11, fontWeight: '900', letterSpacing: 1.1 },
+  links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  desktopLinks: { flexDirection: 'column', alignItems: 'stretch', marginTop: 24, gap: 8 },
+  mobileLinks: { flex: 1, justifyContent: 'space-around', gap: 4 },
+  runnerSpace: { flex: 1, minHeight: 0, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  runnerImage: { width: '100%', height: '100%', maxHeight: 380, opacity: 0.75 },
+  buttonPressable: { minWidth: 100 },
+  animatedButton: { width: '100%' },
+  desktopButton: { width: '100%' },
+  tabButtonView: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 13 },
+  desktopTabButton: { alignItems: 'flex-start', paddingHorizontal: 13 },
+  tabLabelRow: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  activeMark: { width: 7, height: 7, borderRadius: 4, backgroundColor: OutdoorPalette.asphalt },
   tabButtonSelected: { backgroundColor: OutdoorPalette.neon },
   tabButtonSelectedText: { color: OutdoorPalette.asphalt },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#2D9A65' },
-  externalPressable: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: Spacing.one,
-    marginLeft: Spacing.three,
-  },
+  pressed: { opacity: 0.72 },
+  liveIndicator: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.one },
+  desktopLiveIndicator: { marginTop: 'auto', justifyContent: 'flex-start', paddingHorizontal: 8, paddingVertical: 12 },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: OutdoorPalette.neon },
 });

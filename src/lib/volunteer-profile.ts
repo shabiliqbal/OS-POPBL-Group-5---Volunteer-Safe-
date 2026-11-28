@@ -1,3 +1,4 @@
+/** Firebase Realtime Database operations and domain types for volunteer profiles and shifts. */
 import { onValue, ref, serverTimestamp, set, type Unsubscribe } from 'firebase/database';
 
 import { database } from '../../firebaseConfig';

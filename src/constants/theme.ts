@@ -1,3 +1,4 @@
+/** Shared color, font, spacing, and platform inset tokens used across the interface. */
 /**
  * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
  * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
@@ -9,35 +10,35 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#FFFFFF',
-    background: '#121417',
-    backgroundElement: '#1E2228',
-    backgroundSelected: '#30363D',
-    textSecondary: '#A8B0B8',
+    text: '#F8FAFC',
+    background: '#0F172A',
+    backgroundElement: '#1E293B',
+    backgroundSelected: '#273449',
+    textSecondary: '#94A3B8',
   },
   dark: {
-    text: '#FFFFFF',
-    background: '#121417',
-    backgroundElement: '#1E2228',
-    backgroundSelected: '#30363D',
-    textSecondary: '#A8B0B8',
+    text: '#F8FAFC',
+    background: '#0F172A',
+    backgroundElement: '#1E293B',
+    backgroundSelected: '#273449',
+    textSecondary: '#94A3B8',
   },
 } as const;
 
 export const OutdoorPalette = {
-  asphalt: '#121417',
-  charcoal: '#1E2228',
-  raised: '#252A31',
-  border: '#343A42',
-  text: '#FFFFFF',
-  secondaryText: '#A8B0B8',
-  mutedText: '#77818D',
-  neon: '#CCFF00',
-  orange: '#FF5722',
-  emerald: '#00E676',
-  amber: '#FFC107',
+  asphalt: '#0F172A',
+  charcoal: '#1E293B',
+  raised: '#273449',
+  border: '#334155',
+  text: '#F8FAFC',
+  secondaryText: '#94A3B8',
+  mutedText: '#64748B',
+  neon: '#84CC16',
+  orange: '#F59E0B',
+  emerald: '#84CC16',
+  amber: '#F59E0B',
   slate: '#64748B',
-  shiftOffSurface: '#2B3038',
+  shiftOffSurface: '#273449',
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;

@@ -1,3 +1,4 @@
+/** Development-only web badge that identifies the running Expo version. */
 import { version } from 'expo/package.json';
 import { Image } from 'expo-image';
 import { useColorScheme, StyleSheet } from 'react-native';

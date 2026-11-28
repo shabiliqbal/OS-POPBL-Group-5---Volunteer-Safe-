@@ -1,3 +1,4 @@
+/** Shift state selector with an elapsed-time display and selectable shift actions. */
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Dimensions, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 

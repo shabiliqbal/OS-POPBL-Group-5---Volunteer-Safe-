@@ -1,56 +1,56 @@
-# Welcome to your Expo app 👋
+# Volunteer Safe — \[**Group 5** — **Command Center \& Safety Monitoring**\]
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+## Team members
 
-## Get started
+- \[MUHAMMAD SHABIL IQBAL BIN MOHD SHARIL\] — \[CN260051\]
+- \[LUM PEI YEE\] — \[CN250221\]
+- \[MUHAMMAD AMIRUL AIMAN BIN MOHD RETHA\] — \[ CN260327\]
+- \[NOR SARINA TASHA BINTI MAK SOM\] — \[CN260056\]
+- \[MUHAMMAD SYAHMI IEZAMEL BIN ABD AZIZ\] — \[CN260375\]
 
-1. Install dependencies
+## Assigned theme and core OS concepts
 
-   ```bash
-   npm install
-   ```
+**Theme:** Volunteer coordination and event operations. The app gives volunteers a shared way to check in, set availability, select a workstation, and track shift or break time. Managers can use the operations dashboard to view the live roster, staffing by station, tasks, and incident information. This addresses the coordination problems of knowing who is available, where help is assigned, and how the event is progressing.
 
-2. Start the app
+**System mechanisms visible in the codebase:**
 
-   ```bash
-   npx expo start
-   ```
+- **Asynchronous I/O:** Firebase Authentication and Realtime Database operations are awaited without blocking UI rendering. Realtime listeners deliver profile and roster updates as data changes.
+- **Concurrency and event-driven updates:** React effects subscribe to authentication and database events; cleanup functions release live subscriptions when relevant screens or users change.
+- **State and memory management:** React state tracks account/profile data, loading and saving states, selected filters, and form values. Shift elapsed time is derived from timestamps and accumulated work duration rather than repeatedly storing a changing counter.
+- **Persistent shared state:** Firebase stores account-linked volunteer profile, status, station, and shift data so devices can observe shared updates.
+- **Platform resource handling:** Expo Router selects platform-appropriate navigation and UI implementations, with safe-area-aware layouts for mobile devices.
 
-In the output, you'll find options to open the app in a
+The repository does not implement operating-system process management or general-purpose local file handling; those concepts should not be claimed in the report.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Requirements
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- Node.js and npm
+- Firebase project configuration for authentication and Realtime Database (see `firebaseConfig.js`)
+- An Android emulator/device, iOS simulator/device, or a modern web browser for running the app
 
-## Get a fresh project
+## Install, build, and run
 
-When you're ready, run:
+Run these commands from the repository root. `package-lock.json` is committed, so `npm ci` installs the locked dependency versions.
 
-```bash
-npm run reset-project
+```
+npm ci
+npm run lint
+npx tsc --noEmit
+npm run build
+npm start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+`npm run build` exports the web build using the `build` script in `package.json`. `npm start` starts Expo's development server; use its terminal shortcuts or run a target directly:
 
-### Other setup steps
+```
+npm run web
+npm run android
+npm run ios
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+The iOS command requires macOS with an available iOS simulator. The Android command requires an Android emulator or connected device. Configure valid Firebase credentials and enable the required Firebase services before testing sign-in and shared data.
 
-## Learn more
+## Submission materials
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Put the technical report, architecture diagrams, flowcharts, and project proposal in [`docs/`](docs/).
+- Put Week 10 showcase materials such as posters, slides, screenshots, and demo videos in [`assets/`](assets/). Existing app artwork in that directory is used by the app and should be preserved.

@@ -1,3 +1,4 @@
+/** Compact reusable row for pairing a short hint label with custom content. */
 import type { ReactNode } from 'react';
 import { View, StyleSheet } from 'react-native';
 

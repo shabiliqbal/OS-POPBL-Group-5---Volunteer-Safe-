@@ -1,3 +1,4 @@
+/** Accessible disclosure component for showing and hiding a content section. */
 import { SymbolView } from 'expo-symbols';
 import { PropsWithChildren, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';

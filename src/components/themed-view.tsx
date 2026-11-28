@@ -1,3 +1,4 @@
+/** View wrapper that applies the shared theme background and foreground colors. */
 import { View, type ViewProps } from 'react-native';
 
 import { ThemeColor } from '@/constants/theme';

@@ -1,3 +1,4 @@
+/** Root tab layout: applies the app theme, splash overlay, and platform tab navigator. */
 import { DarkTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 

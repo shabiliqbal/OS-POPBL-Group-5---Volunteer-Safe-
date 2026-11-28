@@ -1,3 +1,4 @@
+/** Avatar choices and reusable avatar rendering and selection components. */
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { OutdoorPalette } from '../constants/theme';
 

@@ -1,3 +1,4 @@
+/** Text wrapper that maps semantic theme roles to consistent text styles. */
 import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
 
 import { Fonts, ThemeColor } from '@/constants/theme';

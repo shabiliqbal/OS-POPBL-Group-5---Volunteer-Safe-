@@ -3,6 +3,13 @@
 # dependencies
 node_modules/
 
+# temporary/editor artifacts
+*.tmp
+*.temp
+*.swp
+*.swo
+.cache/
+
 # Expo
 .expo/
 dist/

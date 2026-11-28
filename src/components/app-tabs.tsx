@@ -1,3 +1,4 @@
+/** Native tab navigation implementation for iOS and Android. */
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useColorScheme } from 'react-native';
 
@@ -13,7 +14,7 @@ export default function AppTabs() {
       indicatorColor={OutdoorPalette.neon}
       labelStyle={{ selected: { color: OutdoorPalette.asphalt } }}>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Volunteer</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={require('@/assets/images/tabIcons/home.png')}
           renderingMode="template"
