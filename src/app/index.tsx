@@ -5,11 +5,22 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { auth } from '../../firebaseConfig';
-import { AvatarPicker, VolunteerAvatar } from '../components/volunteer-avatar';
+import { AvatarPicker, VolunteerAvatar, type AvatarId } from '../components/volunteer-avatar';
 import { ShiftStatusDropdown } from '../components/shift-status-dropdown';
 import { OutdoorPalette } from '../constants/theme';
-import { getNowTimestamp, saveVolunteerProfile, updateVolunteerAvatar, updateVolunteerStatus, updateVolunteerWorkstation, watchVolunteerProfile, WORKSTATIONS, type VolunteerProfile, type VolunteerStatus, type ShiftStatus, type Workstation } from '../lib/volunteer-profile';
-import type { AvatarId } from '../components/volunteer-avatar';
+import {
+  getNowTimestamp,
+  saveVolunteerProfile,
+  updateVolunteerAvatar,
+  updateVolunteerStatus,
+  updateVolunteerWorkstation,
+  watchVolunteerProfile,
+  WORKSTATIONS,
+  type VolunteerProfile,
+  type VolunteerStatus,
+  type ShiftStatus,
+  type Workstation,
+} from '../lib/volunteer-profile';
 
 // Volunteer availability options with matching accent and background tint colors
 const statusOptions: { value: VolunteerStatus; detail: string; color: string; tint: string }[] = [
@@ -18,7 +29,7 @@ const statusOptions: { value: VolunteerStatus; detail: string; color: string; ti
   { value: 'No Task', detail: 'I’m between tasks', color: OutdoorPalette.secondaryText, tint: OutdoorPalette.shiftOffSurface },
 ];
 
-// Translate Firebase Auth error codes into clear user-facing messages
+// Translate Firebase Auth and database error codes into clear user-facing messages
 function friendlyAuthError(error: unknown) {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
   if (code === 'auth/operation-not-allowed') return 'Email/password sign-in is not enabled in Firebase. Enable it under Authentication → Sign-in method.';
@@ -53,20 +64,29 @@ export default function VolunteerScreen() {
   const [message, setMessage] = useState<string | null>(null);
 
   // Listen to Firebase Auth session changes and reset profile state when switching users
-  useEffect(() => onAuthStateChanged(auth, (currentUser) => {
-    setUser(currentUser);
-    setAuthLoading(false);
-    setProfile(null);
-    setProfileLoading(!!currentUser);
-  }), []);
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
+      setProfile(null);
+      setProfileLoading(!!currentUser);
+    });
+    return unsubscribe;
+  }, []);
 
   // Subscribe to live profile updates once a user is authenticated
   useEffect(() => {
     if (!user) return;
     return watchVolunteerProfile(
       user.uid,
-      (currentProfile) => { setProfile(currentProfile); setProfileLoading(false); },
-      (readError) => { setMessage(readError.message); setProfileLoading(false); },
+      (currentProfile) => {
+        setProfile(currentProfile);
+        setProfileLoading(false);
+      },
+      (readError) => {
+        setMessage(friendlyAuthError(readError));
+        setProfileLoading(false);
+      },
     );
   }, [user]);
 
@@ -89,7 +109,10 @@ export default function VolunteerScreen() {
   async function submitProfile() {
     if (!user) return;
     const cleanName = name.trim();
-    if (!cleanName) { setMessage('Enter your name to continue.'); return; }
+    if (!cleanName) {
+      setMessage('Enter your name to continue.');
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
@@ -104,12 +127,26 @@ export default function VolunteerScreen() {
   // Update task availability status while on shift
   async function updateStatus(nextStatus: VolunteerStatus) {
     if (!profile || profile.shiftStatus !== 'ON_SHIFT' || savingShift) return;
+    const previousProfile = profile;
     setProfile({ ...profile, status: nextStatus });
     setSavingStatus(nextStatus);
     setMessage(null);
     try {
-      await updateVolunteerStatus(profile.uid, profile.role, profile.name, profile.avatarId, profile.accessoryId, nextStatus, profile.workstation, profile.shiftStatus, profile.shiftStartedAt, profile.shiftWorkedMs, profile.workPeriodStartedAt);
+      await updateVolunteerStatus(
+        profile.uid,
+        profile.role,
+        profile.name,
+        profile.avatarId,
+        profile.accessoryId,
+        nextStatus,
+        profile.workstation,
+        profile.shiftStatus,
+        profile.shiftStartedAt,
+        profile.shiftWorkedMs,
+        profile.workPeriodStartedAt,
+      );
     } catch (error) {
+      setProfile(previousProfile);
       setMessage(friendlyAuthError(error));
     } finally {
       setSavingStatus(null);
@@ -128,7 +165,7 @@ export default function VolunteerScreen() {
     const shiftStartedAt = nextShiftStatus === 'OFF_SHIFT'
       ? null
       : startingNewShift ? now : profile.shiftStartedAt ?? now;
-    const nextProfile = {
+    const nextProfile: VolunteerProfile = {
       ...profile,
       shiftStatus: nextShiftStatus,
       shiftStartedAt,
@@ -146,4 +183,317 @@ export default function VolunteerScreen() {
     setSavingShift(true);
     setMessage(null);
     try {
-      await updateVolunteerStatus(nextProfile.uid, nextProfile.role, nextProfile.name, nextProfile.avatarId, nextProfile.accessoryId, nextProfile.status, next
+      await updateVolunteerStatus(
+        nextProfile.uid,
+        nextProfile.role,
+        nextProfile.name,
+        nextProfile.avatarId,
+        nextProfile.accessoryId,
+        nextProfile.status,
+        nextProfile.workstation,
+        nextProfile.shiftStatus,
+        nextProfile.shiftStartedAt,
+        nextProfile.shiftWorkedMs,
+        nextProfile.workPeriodStartedAt,
+      );
+    } catch (error) {
+      setProfile(previousProfile);
+      setMessage(friendlyAuthError(error));
+    } finally {
+      setSavingShift(false);
+    }
+  }
+
+  // Update the volunteer's selected avatar portrait
+  async function handleSelectAvatar(nextAvatarId: AvatarId) {
+    if (!profile || nextAvatarId === profile.avatarId || savingAvatar) return;
+    const previousProfile = profile;
+    setProfile({ ...profile, avatarId: nextAvatarId });
+    setSavingAvatar(true);
+    setMessage(null);
+    try {
+      await updateVolunteerAvatar(
+        profile.uid,
+        profile.role,
+        profile.name,
+        nextAvatarId,
+        profile.accessoryId,
+        profile.status,
+        profile.workstation,
+        profile.shiftStatus,
+        profile.shiftStartedAt,
+        profile.shiftWorkedMs,
+        profile.workPeriodStartedAt,
+      );
+    } catch (error) {
+      setProfile(previousProfile);
+      setMessage(friendlyAuthError(error));
+    } finally {
+      setSavingAvatar(false);
+    }
+  }
+
+  // Update assigned workstation while active on shift
+  async function handleSelectWorkstation(nextWorkstation: Workstation) {
+    if (!profile || profile.shiftStatus !== 'ON_SHIFT' || nextWorkstation === profile.workstation || savingWorkstation) return;
+    const previousProfile = profile;
+    setProfile({ ...profile, workstation: nextWorkstation });
+    setSavingWorkstation(true);
+    setMessage(null);
+    try {
+      await updateVolunteerWorkstation(
+        profile.uid,
+        profile.role,
+        profile.name,
+        profile.avatarId,
+        profile.accessoryId,
+        profile.status,
+        nextWorkstation,
+        profile.shiftStatus,
+        profile.shiftStartedAt,
+        profile.shiftWorkedMs,
+        profile.workPeriodStartedAt,
+      );
+    } catch (error) {
+      setProfile(previousProfile);
+      setMessage(friendlyAuthError(error));
+    } finally {
+      setSavingWorkstation(false);
+    }
+  }
+
+  // Sign out of Firebase Auth and reset local UI state
+  async function handleSignOut() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await signOut(auth);
+      setProfile(null);
+      setAvatarPickerOpen(false);
+    } catch (error) {
+      setMessage(friendlyAuthError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canAssignWorkstation = profile?.shiftStatus === 'ON_SHIFT';
+  const canUpdateTask = profile?.shiftStatus === 'ON_SHIFT';
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.banner}>
+          <Image source={require('../../assets/images/splash-icon.png')} style={styles.bannerLogo} resizeMode="contain" />
+          <View style={styles.bannerCopy}>
+            <Text style={styles.eyebrow}>VOLUNTEER SAFE</Text>
+            <Text style={styles.title}>Volunteer Check-In</Text>
+          </View>
+        </View>
+
+        {message ? (
+          <View style={styles.messageBox}>
+            <Text style={styles.messageText}>{message}</Text>
+          </View>
+        ) : null}
+
+        {authLoading || profileLoading ? (
+          <View style={styles.card}>
+            <ActivityIndicator color={OutdoorPalette.neon} />
+            <Text style={styles.helperText}>Loading session…</Text>
+          </View>
+        ) : !user ? (
+          <View style={styles.card}>
+            <View style={styles.modeRow}>
+              <Pressable
+                onPress={() => setCreatingAccount(true)}
+                style={[styles.modeButton, creatingAccount && styles.modeButtonActive]}
+              >
+                <Text style={[styles.modeText, creatingAccount && styles.modeTextActive]}>Create Account</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setCreatingAccount(false)}
+                style={[styles.modeButton, !creatingAccount && styles.modeButtonActive]}
+              >
+                <Text style={[styles.modeText, !creatingAccount && styles.modeTextActive]}>Sign In</Text>
+              </Pressable>
+            </View>
+
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="volunteer@example.com"
+              placeholderTextColor={OutdoorPalette.mutedText}
+              style={styles.input}
+            />
+
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              placeholder="At least 6 characters"
+              placeholderTextColor={OutdoorPalette.mutedText}
+              style={styles.input}
+            />
+
+            <Pressable disabled={busy} onPress={submitAccount} style={styles.primaryButton}>
+              <Text style={styles.primaryButtonText}>
+                {busy ? 'Please wait…' : creatingAccount ? 'Create Account' : 'Sign In'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : !profile ? (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Complete Your Volunteer Profile</Text>
+            <Text style={styles.label}>Display Name</Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="Enter your name"
+              placeholderTextColor={OutdoorPalette.mutedText}
+              style={styles.input}
+            />
+            <AvatarPicker selected={newAvatarId} onSelect={setNewAvatarId} />
+            <Pressable disabled={busy} onPress={submitProfile} style={styles.primaryButton}>
+              <Text style={styles.primaryButtonText}>{busy ? 'Saving…' : 'Start Shift'}</Text>
+            </Pressable>
+            <Pressable disabled={busy} onPress={handleSignOut} style={styles.secondaryButton}>
+              <Text style={styles.secondaryButtonText}>Sign Out</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <View style={styles.card}>
+              <View style={styles.profileHeader}>
+                <VolunteerAvatar avatarId={profile.avatarId} size={56} />
+                <View style={styles.profileMeta}>
+                  <Text style={styles.volunteerName}>{profile.name}</Text>
+                  <Text style={styles.roleText}>Role: {profile.role} • Station: {profile.workstation}</Text>
+                </View>
+                <ShiftStatusDropdown
+                  status={profile.shiftStatus}
+                  startedAt={profile.workPeriodStartedAt ?? profile.shiftStartedAt}
+                  onChange={updateShiftState}
+                  disabled={savingShift}
+                />
+              </View>
+
+              <Pressable onPress={() => setAvatarPickerOpen((prev) => !prev)} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>
+                  {avatarPickerOpen ? 'Hide Avatar Picker' : savingAvatar ? 'Saving Avatar…' : 'Change Avatar'}
+                </Text>
+              </Pressable>
+
+              {avatarPickerOpen ? (
+                <View style={styles.pickerWrap}>
+                  <AvatarPicker selected={profile.avatarId} onSelect={handleSelectAvatar} />
+                </View>
+              ) : null}
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Task Availability</Text>
+              <View style={styles.optionList}>
+                {statusOptions.map((option) => {
+                  const selected = profile.status === option.value;
+                  const disabled = !canUpdateTask || savingStatus !== null || savingShift;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      disabled={disabled}
+                      onPress={() => updateStatus(option.value)}
+                      style={[
+                        styles.optionCard,
+                        selected && { borderColor: option.color, backgroundColor: option.tint },
+                        !canUpdateTask && styles.disabledCard,
+                      ]}
+                    >
+                      <Text style={[styles.optionTitle, { color: option.color }]}>{option.value}</Text>
+                      <Text style={styles.optionDetail}>{option.detail}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {!canUpdateTask ? (
+                <Text style={styles.helperText}>Switch status to ON SHIFT to update task availability.</Text>
+              ) : null}
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Workstation Assignment</Text>
+              <View style={styles.chipWrap}>
+                {WORKSTATIONS.map((station) => {
+                  const selected = profile.workstation === station;
+                  const disabled = !canAssignWorkstation || savingWorkstation || savingShift;
+                  return (
+                    <Pressable
+                      key={station}
+                      disabled={disabled}
+                      onPress={() => handleSelectWorkstation(station)}
+                      style={[
+                        styles.chip,
+                        selected && styles.chipSelected,
+                        !canAssignWorkstation && styles.disabledCard,
+                      ]}
+                    >
+                      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{station}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <Pressable disabled={busy} onPress={handleSignOut} style={styles.secondaryButton}>
+              <Text style={styles.secondaryButtonText}>Sign Out</Text>
+            </Pressable>
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: OutdoorPalette.asphalt },
+  container: { padding: 16, gap: 14, paddingBottom: 96 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bannerLogo: { width: 42, height: 42, borderRadius: 12 },
+  bannerCopy: { flex: 1 },
+  eyebrow: { color: OutdoorPalette.neon, fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
+  title: { color: OutdoorPalette.text, fontSize: 22, fontWeight: '900' },
+  card: { backgroundColor: OutdoorPalette.charcoal, borderColor: OutdoorPalette.border, borderWidth: 1, borderRadius: 18, padding: 16, gap: 12 },
+  messageBox: { backgroundColor: '#3B1D1D', borderColor: '#EF4444', borderWidth: 1, borderRadius: 14, padding: 12 },
+  messageText: { color: '#FECACA', fontSize: 13, fontWeight: '600' },
+  helperText: { color: OutdoorPalette.secondaryText, fontSize: 12 },
+  modeRow: { flexDirection: 'row', gap: 8 },
+  modeButton: { flex: 1, paddingVertical: 10, borderRadius: 12, backgroundColor: OutdoorPalette.raised, alignItems: 'center' },
+  modeButtonActive: { backgroundColor: OutdoorPalette.neon },
+  modeText: { color: OutdoorPalette.secondaryText, fontSize: 13, fontWeight: '800' },
+  modeTextActive: { color: OutdoorPalette.asphalt },
+  label: { color: OutdoorPalette.secondaryText, fontSize: 12, fontWeight: '700' },
+  input: { backgroundColor: OutdoorPalette.raised, color: OutdoorPalette.text, borderColor: OutdoorPalette.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  primaryButton: { backgroundColor: OutdoorPalette.neon, paddingVertical: 13, borderRadius: 14, alignItems: 'center' },
+  primaryButtonText: { color: OutdoorPalette.asphalt, fontSize: 14, fontWeight: '900' },
+  secondaryButton: { backgroundColor: OutdoorPalette.raised, borderColor: OutdoorPalette.border, borderWidth: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center' },
+  secondaryButtonText: { color: OutdoorPalette.text, fontSize: 13, fontWeight: '800' },
+  sectionTitle: { color: OutdoorPalette.text, fontSize: 16, fontWeight: '800' },
+  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  profileMeta: { flex: 1, gap: 2 },
+  volunteerName: { color: OutdoorPalette.text, fontSize: 17, fontWeight: '800' },
+  roleText: { color: OutdoorPalette.secondaryText, fontSize: 12 },
+  pickerWrap: { marginTop: 4 },
+  optionList: { gap: 8 },
+  optionCard: { backgroundColor: OutdoorPalette.raised, borderColor: OutdoorPalette.border, borderWidth: 1.5, borderRadius: 14, padding: 12, gap: 3 },
+  optionTitle: { fontSize: 14, fontWeight: '900' },
+  optionDetail: { color: OutdoorPalette.secondaryText, fontSize: 12 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { backgroundColor: OutdoorPalette.raised, borderColor: OutdoorPalette.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  chipSelected: { backgroundColor: OutdoorPalette.neon, borderColor: OutdoorPalette.neon },
+  chipText: { color: OutdoorPalette.text, fontSize: 12, fontWeight: '700' },
+  chipTextSelected: { color: OutdoorPalette.asphalt, fontWeight: '900' },
+  disabledCard: { opacity: 0.5 },
+});

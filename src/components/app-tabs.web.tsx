@@ -153,4 +153,6 @@ const styles = StyleSheet.create({
   tabButtonSelectedText: { color: OutdoorPalette.asphalt },
   pressed: { opacity: 0.72 },
   liveIndicator: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.one },
-  desktopLiveIndicator: { marginTop: 'auto', justifyContent: 'flex
+  desktopLiveIndicator: { marginTop: 'auto', justifyContent: 'flex-start', paddingHorizontal: 8, paddingVertical: 12 },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: OutdoorPalette.neon },
+});
