@@ -4,11 +4,20 @@ import { onValue, ref, serverTimestamp, set, type Unsubscribe } from 'firebase/d
 import { database } from '../../firebaseConfig';
 import { type AccessoryId, type AvatarId, getAccessoryOption, getAvatarOption } from '../components/volunteer-avatar';
 
+// Volunteer task availability states shown on the app
 export type VolunteerStatus = 'Busy' | 'Helping' | 'No Task';
+
+// Shift lifecycle states for tracking active work, breaks, and off-shift status
 export type ShiftStatus = 'ON_SHIFT' | 'ON_BREAK' | 'OFF_SHIFT';
+
+// Access roles controlling dashboard and management permissions
 export type VolunteerRole = 'volunteer' | 'manager' | 'supervisor';
+
+// Allowed event stations; first entry is the default when unassigned
 export const WORKSTATIONS = ['Unassigned', 'Main Stage', 'Registration', 'Aid Station', 'Starting Point', 'Information Desk'] as const;
 export type Workstation = (typeof WORKSTATIONS)[number];
+
+// Normalized volunteer profile and shift state used across UI screens
 export type VolunteerProfile = {
   uid: string;
   role: VolunteerRole;
@@ -24,14 +33,21 @@ export type VolunteerProfile = {
   workstation: Workstation;
 };
 
+/** Returns the current epoch timestamp in milliseconds. */
 export function getNowTimestamp() {
   return Date.now();
 }
 
+/** Validates an unknown value against WORKSTATIONS, falling back to 'Unassigned'. */
 export function getWorkstation(value: unknown): Workstation {
   return WORKSTATIONS.find((workstation) => workstation === value) ?? 'Unassigned';
 }
 
+/**
+ * Subscribes to live updates at `volunteers/{uid}` in Realtime Database.
+ * Normalizes legacy fields (`onShift`, `updatedAt`) and invalid values into a `VolunteerProfile`,
+ * or emits `null` when the record is missing or malformed.
+ */
 export function watchVolunteerProfile(
   uid: string,
   onProfile: (profile: VolunteerProfile | null) => void,
@@ -39,15 +55,19 @@ export function watchVolunteerProfile(
 ): Unsubscribe {
   return onValue(ref(database, `volunteers/${uid}`), (snapshot) => {
     const value = snapshot.val();
+    // Require matching uid, a string name, and a valid VolunteerStatus before normalizing
     if (value && value.uid === uid && typeof value.name === 'string' &&
       (value.status === 'Busy' || value.status === 'Helping' || value.status === 'No Task')) {
+      // Derive shiftStatus from explicit shiftStatus or fall back to legacy `onShift` boolean
       const shiftStatus: ShiftStatus = value.shiftStatus === 'ON_SHIFT' || value.shiftStatus === 'ON_BREAK' || value.shiftStatus === 'OFF_SHIFT'
         ? value.shiftStatus
         : value.onShift === false ? 'OFF_SHIFT' : 'ON_SHIFT';
+      // Off-shift profiles have no active shift start timestamp
       const shiftStartedAt = shiftStatus === 'OFF_SHIFT'
         ? null
         : typeof value.shiftStartedAt === 'number' ? value.shiftStartedAt : typeof value.updatedAt === 'number' ? value.updatedAt : getNowTimestamp();
       const shiftWorkedMs = typeof value.shiftWorkedMs === 'number' ? value.shiftWorkedMs : 0;
+      // Track when the current continuous ON_SHIFT stretch began so elapsed time can be calculated
       const workPeriodStartedAt = shiftStatus === 'ON_SHIFT'
         ? (typeof value.workPeriodStartedAt === 'number' ? value.workPeriodStartedAt : shiftStartedAt)
         : null;
@@ -59,6 +79,10 @@ export function watchVolunteerProfile(
   }, onError);
 }
 
+/**
+ * Creates and persists an initial `'volunteer'` profile starting `'ON_SHIFT'` with `'No Task'`
+ * and an `'Unassigned'` workstation, then returns the created profile.
+ */
 export async function saveVolunteerProfile(uid: string, name: string, avatarId: AvatarId, accessoryId: AccessoryId): Promise<VolunteerProfile> {
   const shiftStartedAt = getNowTimestamp();
   const profile: VolunteerProfile = { uid, role: 'volunteer', name, status: 'No Task', onShift: true, shiftStatus: 'ON_SHIFT', shiftStartedAt, shiftWorkedMs: 0, workPeriodStartedAt: shiftStartedAt, avatarId, accessoryId, workstation: 'Unassigned' };
@@ -80,6 +104,7 @@ export async function saveVolunteerProfile(uid: string, name: string, avatarId: 
   return profile;
 }
 
+/** Writes the full volunteer profile and shift fields to `volunteers/{uid}` with a server timestamp. */
 export async function updateVolunteerStatus(uid: string, role: VolunteerRole, name: string, avatarId: AvatarId, accessoryId: AccessoryId, status: VolunteerStatus, workstation: Workstation, shiftStatus: ShiftStatus, shiftStartedAt: number | null, shiftWorkedMs = 0, workPeriodStartedAt: number | null = null): Promise<void> {
   await set(ref(database, `volunteers/${uid}`), {
     uid,
@@ -98,11 +123,12 @@ export async function updateVolunteerStatus(uid: string, role: VolunteerRole, na
   });
 }
 
+/** Persists an updated avatar selection by saving the full volunteer record. */
 export async function updateVolunteerAvatar(uid: string, role: VolunteerRole, name: string, avatarId: AvatarId, accessoryId: AccessoryId, status: VolunteerStatus, workstation: Workstation, shiftStatus: ShiftStatus, shiftStartedAt: number | null, shiftWorkedMs = 0, workPeriodStartedAt: number | null = null): Promise<void> {
   await updateVolunteerStatus(uid, role, name, avatarId, accessoryId, status, workstation, shiftStatus, shiftStartedAt, shiftWorkedMs, workPeriodStartedAt);
 }
 
+/** Persists an updated workstation assignment by saving the full volunteer record. */
 export async function updateVolunteerWorkstation(uid: string, role: VolunteerRole, name: string, avatarId: AvatarId, accessoryId: AccessoryId, status: VolunteerStatus, workstation: Workstation, shiftStatus: ShiftStatus, shiftStartedAt: number | null, shiftWorkedMs = 0, workPeriodStartedAt: number | null = null): Promise<void> {
   await updateVolunteerStatus(uid, role, name, avatarId, accessoryId, status, workstation, shiftStatus, shiftStartedAt, shiftWorkedMs, workPeriodStartedAt);
 }
-
