@@ -1,8 +1,8 @@
 /** Live operations dashboard for monitoring volunteer shifts, stations, tasks, and incidents. */
 import { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { onValue, push, ref, serverTimestamp, set, update } from 'firebase/database';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { auth, database } from '../../firebaseConfig';
@@ -91,8 +91,8 @@ function Badge({ children, color = C.lime, large = false }: { children: string; 
 }
 
 // Primary/secondary pressable button component
-function Action({ title, onPress, secondary = false, disabled = false, fullWidth = false }: { title: string; onPress: () => void; secondary?: boolean; disabled?: boolean; fullWidth?: boolean }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, fullWidth && s.actionFullWidth, secondary && s.actionSecondary, disabled && s.disabled, pressed && s.pressed]}><Text style={[s.actionText, secondary && s.actionTextSecondary]}>{title}</Text></Pressable>;
+function Action({ title, onPress, secondary = false, disabled = false, fullWidth = false, compact = false, accent = false }: { title: string; onPress: () => void; secondary?: boolean; disabled?: boolean; fullWidth?: boolean; compact?: boolean; accent?: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, fullWidth && s.actionFullWidth, compact && s.actionCompact, secondary && s.actionSecondary, accent && s.actionAccent, disabled && s.disabled, pressed && s.pressed]}><Text style={[s.actionText, secondary && s.actionTextSecondary, accent && s.actionTextAccent]}>{title}</Text></Pressable>;
 }
 
 export default function DashboardScreen() {
@@ -210,6 +210,15 @@ export default function DashboardScreen() {
   const ownTimer = own ? currentShiftTimer(own, clockNow) : '00:00:00';
   const myStation = own?.workstation && own.workstation !== 'Unassigned' ? own.workstation : 'Unassigned';
 
+  // Sign out through Firebase Auth; the existing auth listener resets dashboard subscriptions.
+  async function handleSignOut() {
+    try {
+      await signOut(auth);
+    } catch (signOutError) {
+      setError(signOutError instanceof Error ? signOutError.message : 'Could not sign out.');
+    }
+  }
+
   // Station-specific checklist tasks for volunteers
   const stationTasks: Record<string, string[]> = {
     'Main Stage': ['Check radio and event schedule', 'Keep entry lanes clear', 'Report crowd changes'],
@@ -317,9 +326,18 @@ export default function DashboardScreen() {
 
   return <SafeAreaView style={s.safe}>
     <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      {/* Top branding bar and role badge */}
-      <View style={s.topline}><View style={s.brand}><View style={s.brandMark}><Image source={require('../../public/runner-bg.jpg')} style={s.brandLogo} /></View><Text style={s.brandName}>VOLUNTEER SAFE <Text style={s.brandAccent}>/ LIVE OPS</Text></Text></View><Badge color={isSupervisor ? C.lime : C.slate}>{isSupervisor ? 'SUPERVISOR' : 'VOLUNTEER'}</Badge></View>
-      <View style={s.hero}><Text style={s.kicker}>{supervisorView ? 'LIVE EVENT CONTROL' : 'EVENT DAY / YOUR HUDDLE'}</Text><Text style={s.title}>{supervisorView ? 'LIVE OPS COMMAND' : 'TEAM PULSE'}</Text><Text style={s.sub}>{supervisorView ? 'Every zone. Every shift. One live view.' : 'Your shift, your station, your crew.'}</Text></View>
+      {/* Dashboard title, current role, and compact session action */}
+      <View style={s.dashboardHeader}>
+        <View style={s.headerCopy}>
+          <Text style={s.kicker}>{supervisorView ? 'LIVE EVENT CONTROL' : 'VOLUNTEER SAFE / LIVE OPS'}</Text>
+          <View style={s.headerTitleRow}>
+            <Text style={s.title}>{supervisorView ? 'LIVE OPS COMMAND' : 'TEAM PULSE'}</Text>
+            <Badge color={isSupervisor ? C.lime : C.slate}>{isSupervisor ? 'SUPERVISOR' : 'VOLUNTEER'}</Badge>
+          </View>
+          <Text style={s.sub}>{supervisorView ? 'Every zone. Every shift. One live view.' : 'Your shift, your station, your crew.'}</Text>
+        </View>
+        {userId ? <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => void handleSignOut()} style={({ pressed }) => [s.signOutButton, pressed && s.pressed]}><Text style={s.signOutText}>SIGN OUT</Text></Pressable> : null}
+      </View>
 
       {/* Connection loading, sign-in prompt, and error banner */}
       {loading && userId ? <View style={s.loadingCard}><ActivityIndicator color={C.lime} /><Text style={s.muted}>Connecting to live operations…</Text></View> : !userId ? <View style={s.loadingCard}><Text style={s.cardTitle}>SIGN IN TO CHECK IN</Text><Text style={s.muted}>Use the Volunteer tab to sign in and view your shift dashboard.</Text></View> : null}
@@ -335,7 +353,7 @@ export default function DashboardScreen() {
         <View style={s.sectionHead}><Text style={s.sectionTitle}>TEAM PULSE</Text><Text style={s.mutedCaps}>AGGREGATE ONLY</Text></View>
         <View style={s.kpiGrid}>
           <Kpi label="TOTAL ON SHIFT" value={stats ? counts.onShiftCount : '—'} color={C.lime} />
-          <Kpi label="ACTIVELY HELPING" value={stats ? counts.helpingVolunteersCount : '—'} color={C.white} />
+          <Kpi label="ACTIVELY HELPING" value={stats ? counts.helpingVolunteersCount : '—'} color={C.lime} />
         </View>
         <View style={s.sectionHead}><Text style={s.sectionTitle}>MY STATION TASKS</Text><Text style={s.stationSmall}>{myStation.toUpperCase()}</Text></View>
         <View style={s.taskCard}>{tasks.map((task, i) => { const key = `${myStation}-${i}`; const checked = !!taskChecks[key]; return <Pressable key={key} accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => setTaskChecks((v) => ({ ...v, [key]: !v[key] }))} style={s.taskRow}><View style={[s.checkbox, checked && s.checkboxOn]}>{checked ? <Text style={s.check}>✓</Text> : null}</View><Text style={[s.taskText, checked && s.taskDone]}>{task}</Text></Pressable>; })}</View>
@@ -354,30 +372,32 @@ export default function DashboardScreen() {
 
       {/* Supervisor view: team snapshot, zone coverage, live incidents, and filterable roster */}
       {userId && !loading && supervisorView ? <>
-        <View style={[s.overviewGrid, isWideLayout && s.overviewGridWide]}>
-          <View style={[s.overviewPanel, isWideLayout && s.overviewPanelWide]}>
-            <Text style={s.sectionTitle}>TEAM SNAPSHOT</Text>
-            <View style={s.kpiGrid}>{[
-              ['ON SHIFT', counts.onShiftCount, C.lime], ['ACTIVELY HELPING', counts.helpingVolunteersCount, C.white],
-              ['ON BREAK', counts.onBreakCount, C.amber], ['OFF SHIFT', Math.max(0, counts.totalCount - counts.onShiftCount - counts.onBreakCount), C.slate],
-            ].map(([label, value, color]) => <Kpi key={String(label)} label={String(label)} value={value as number} color={String(color)} />)}</View>
-          </View>
-          <View style={[s.overviewPanel, isWideLayout && s.overviewPanelWide]}>
-            <View style={s.sectionHead}><Text style={s.sectionTitle}>WHERE THEY AT</Text><Text style={s.mutedCaps}>HEADCOUNT / TARGET</Text></View>
-            <View style={s.zoneGrid}>{zones.map((zone) => { const short = zone.count < zone.target; const color = short ? C.amber : C.lime; return <View key={zone.name} style={[s.zoneCard, short && s.zoneShort]}><View style={s.zoneHead}><Text style={s.zoneName}>{zone.name.toUpperCase()}</Text><Text style={[s.zoneCount, { color }]}>{zone.count}<Text style={s.zoneTarget}> / {zone.target}</Text></Text></View><View style={s.track}><View style={[s.fill, { backgroundColor: color, width: `${Math.min(100, zone.count / zone.target * 100)}%` }]} /></View><Text style={[s.zoneState, { color }]}>{short ? 'NEEDS COVERAGE' : 'STAFFING ON TARGET'}</Text></View>; })}</View>
-          </View>
-        </View>
-        <View style={s.sectionHead}><Text style={s.sectionTitle}>INCIDENT ALERTS</Text><Badge color={incidents.some(({ report }) => report.status === 'OPEN') ? C.amber : C.lime}>{`${incidents.filter(({ report }) => report.status === 'OPEN').length} OPEN`}</Badge></View>
-        {incidents.length === 0 ? <View style={s.loadingCard}><Text style={s.muted}>No incident reports yet. New reports appear here live.</Text></View> : <View style={s.incidentList}>{incidents.map(({ id, report }) => <View key={id} style={[s.incidentCard, report.status === 'OPEN' && s.incidentOpen]}>
-          <View style={s.incidentAlertTop}><Text style={s.incidentTitle}>{report.type.toUpperCase()}</Text><Badge color={report.status === 'OPEN' ? C.amber : C.slate}>{report.status === 'OPEN' ? 'OPEN' : 'ACKNOWLEDGED'}</Badge></View>
-          <Text style={s.incidentMeta}>{report.location} · {report.reporterName} · {new Date(report.createdAt).toLocaleString()}</Text>
-          <Text style={s.incidentBody}>{report.description}</Text>
-          {report.status === 'OPEN' ? <Action title="ACKNOWLEDGE ALERT" secondary fullWidth onPress={() => void acknowledgeIncident(id)} /> : null}
-        </View>)}</View>}
+        <View style={s.sectionHead}><Text style={s.sectionTitle}>TEAM SNAPSHOT</Text></View>
+        <View style={[s.kpiGrid, isWideLayout && s.kpiGridWide, width < 560 && s.kpiGridMobile]}>{[
+          ['ON SHIFT', counts.onShiftCount], ['ACTIVELY HELPING', counts.helpingVolunteersCount],
+          ['ON BREAK', counts.onBreakCount], ['OFF SHIFT', Math.max(0, counts.totalCount - counts.onShiftCount - counts.onBreakCount)],
+        ].map(([label, value]) => <Kpi key={String(label)} label={String(label)} value={value as number} color={C.lime} wide={isWideLayout} mobile={width < 560} />)}</View>
+
+        <View style={s.sectionHead}><Text style={s.sectionTitle}>WHERE THEY AT</Text><Text style={s.mutedCaps}>HEADCOUNT / TARGET</Text></View>
+        <View style={s.coveragePanel}>{zones.map((zone) => <View key={zone.name} style={s.zoneRow}>
+            <Text numberOfLines={1} style={[s.zoneName, width < 560 && s.zoneNameCompact]}>{zone.name}</Text>
+          <View style={s.track}><View style={[s.fill, { width: `${Math.min(100, zone.count / zone.target * 100)}%` }]} /></View>
+          <Text style={s.zoneRatio}>{zone.count}/{zone.target}</Text>
+        </View>)}</View>
+
         <View style={s.rosterHead}><Text style={s.sectionTitle}>VOLUNTEER ROSTER</Text><Badge color={C.lime}>{`${shownRoster.length} SHOWN`}</Badge></View>
         <TextInput accessibilityLabel="Search volunteers by name or station" placeholder="Search name, skill, or station" placeholderTextColor={C.slate} value={search} onChangeText={setSearch} style={s.search} returnKeyType="search" />
         <View style={s.filters}>{(['All', 'On Shift', 'Off Shift'] as Filter[]).map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={[s.filter, filter === value && s.filterOn]}><Text style={[s.filterText, filter === value && s.filterTextOn]}>{value.toUpperCase()}</Text></Pressable>)}</View>
         {shownRoster.length === 0 ? <View style={s.loadingCard}><Text style={s.muted}>No volunteers match this search.</Text></View> : <View style={s.rosterGrid}>{shownRoster.map(([id, volunteer]) => <RosterRow key={id} volunteer={volunteer} now={clockNow} onPress={() => setSelected(volunteer)} />)}</View>}
+        <View style={s.sectionHead}><Text style={s.sectionTitle}>INCIDENT ALERTS</Text><Badge color={incidents.some(({ report }) => report.status === 'OPEN') ? C.red : C.lime}>{`${incidents.filter(({ report }) => report.status === 'OPEN').length} OPEN`}</Badge></View>
+        {incidents.length === 0 ? <View style={s.loadingCard}><Text style={s.muted}>No incident reports yet. New reports appear here live.</Text></View> : <View style={s.incidentPanel}>{incidents.map(({ id, report }) => <View key={id} style={[s.incidentCard, isWideLayout && s.incidentCardWide, report.status === 'OPEN' && s.incidentOpen]}>
+          <View style={s.incidentCopy}>
+            <View style={s.incidentAlertTop}><Text style={s.incidentTitle}>{report.type.toUpperCase()}</Text><Badge color={report.status === 'OPEN' ? C.red : C.slate}>{report.status === 'OPEN' ? 'OPEN' : 'ACKNOWLEDGED'}</Badge></View>
+            <Text style={s.incidentMeta}>{report.location} · {report.reporterName} · {new Date(report.createdAt).toLocaleString()}</Text>
+            <Text style={s.incidentBody}>{report.description}</Text>
+          </View>
+          {report.status === 'OPEN' ? <Action title="ACKNOWLEDGE" secondary compact accent fullWidth={!isWideLayout} onPress={() => void acknowledgeIncident(id)} /> : null}
+        </View>)}</View>}
       </> : null}
 
       {/* Dismissible status notice banner and footer */}
@@ -400,8 +420,8 @@ export default function DashboardScreen() {
 }
 
 // KPI summary card
-function Kpi({ label, value, color }: { label: string; value: number | string; color: string }) {
-  return <View style={s.kpi}><Text style={[s.kpiValue, { color }]}>{value}</Text><Text style={s.kpiLabel}>{label}</Text></View>;
+function Kpi({ label, value, color, wide = false, mobile = false }: { label: string; value: number | string; color: string; wide?: boolean; mobile?: boolean }) {
+  return <View style={[s.kpi, wide && s.kpiWide, mobile && s.kpiMobile]}><Text style={[s.kpiValue, { color }]}>{value}</Text><Text style={s.kpiLabel}>{label}</Text></View>;
 }
 
 // Volunteer summary card shown in the supervisor roster
@@ -427,18 +447,17 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg }, content: { width: '100%', maxWidth: 1020, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 38 },
   topline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, brand: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 }, brandMark: { width: 30, height: 30, borderRadius: 10, backgroundColor: C.bg, overflow: 'hidden' }, brandLogo: { width: '100%', height: '100%' }, brandName: { flexShrink: 1, color: C.white, fontSize: 11, fontWeight: '900', letterSpacing: 1.1 }, brandAccent: { color: C.muted, fontSize: 9 },
   badge: { alignSelf: 'flex-start', borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 99 }, badgeLarge: { paddingHorizontal: 11, paddingVertical: 7, gap: 7 }, dot: { width: 6, height: 6, borderRadius: 4 }, badgeText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.7 }, badgeTextLarge: { fontSize: 11, letterSpacing: 0.5 },
-  hero: { marginTop: 28, marginBottom: 18 }, kicker: { color: C.lime, fontSize: 10, fontWeight: '900', letterSpacing: 2 }, title: { color: C.white, fontSize: 32, lineHeight: 38, fontWeight: '900', letterSpacing: -0.6, marginTop: 6 }, sub: { color: C.muted, fontSize: 13, marginTop: 7 },
+  dashboardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, paddingBottom: 18, marginBottom: 10, borderBottomWidth: 1, borderBottomColor: C.line }, headerCopy: { flex: 1, minWidth: 0 }, headerTitleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 5 }, kicker: { color: C.lime, fontSize: 10, fontWeight: '900', letterSpacing: 2 }, title: { color: C.white, fontSize: 30, lineHeight: 36, fontWeight: '900', letterSpacing: -0.5 }, sub: { color: C.muted, fontSize: 13, marginTop: 5 }, signOutButton: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 99, borderWidth: 1, borderColor: C.lime }, signOutText: { color: C.lime, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
   roleSwitch: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, borderRadius: 14, padding: 8, marginBottom: 20, gap: 8 }, switchLabel: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1.2, paddingLeft: 5 }, switchOptions: { flexDirection: 'row', gap: 4 }, switchOption: { borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 }, switchOptionActive: { backgroundColor: C.lime }, switchText: { color: C.muted, fontSize: 10, fontWeight: '900' }, switchTextActive: { color: C.bg }, previewNotice: { backgroundColor: '#78350F44', borderColor: `${C.amber}66`, borderWidth: 1, padding: 11, borderRadius: 11, marginBottom: 18 }, previewText: { color: '#FCD34D', fontSize: 11, lineHeight: 16 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12, marginBottom: 10 }, sectionTitle: { color: C.white, fontSize: 14, fontWeight: '900', letterSpacing: 1.3 }, mutedCaps: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 }, muted: { color: C.muted, fontSize: 12, lineHeight: 18 },
   shiftCard: { borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, borderLeftWidth: 4, borderLeftColor: C.lime, padding: 16, marginBottom: 20 }, shiftTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 }, timer: { color: C.lime, fontSize: 34, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: 0.5, marginTop: 4 }, station: { alignItems: 'flex-end', justifyContent: 'center' }, stationLabel: { color: C.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1 }, stationName: { color: C.white, fontSize: 15, fontWeight: '900', marginTop: 5, textAlign: 'right' }, shiftBottom: { borderTopWidth: 1, borderTopColor: C.line, marginTop: 13, paddingTop: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, name: { color: C.white, fontSize: 13, fontWeight: '800', marginTop: 3 },
-  action: { minHeight: 42, backgroundColor: C.lime, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, paddingVertical: 11, flex: 1 }, actionFullWidth: { flex: 0, alignSelf: 'stretch', minHeight: 44 }, actionSecondary: { backgroundColor: C.panel, borderWidth: 1, borderColor: C.line }, actionText: { color: C.bg, fontSize: 10, fontWeight: '900', letterSpacing: 0.6, textAlign: 'center' }, actionTextSecondary: { color: C.white }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] }, actionsRow: { flexDirection: 'row', gap: 9, marginTop: 12 }, actionHint: { color: C.muted, fontSize: 10, lineHeight: 15 },
+  action: { minHeight: 42, backgroundColor: C.lime, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, paddingVertical: 11, flex: 1 }, actionFullWidth: { flex: 0, alignSelf: 'stretch', minHeight: 44 }, actionCompact: { flex: 0, minWidth: 148, minHeight: 40, paddingHorizontal: 13, paddingVertical: 8 }, actionSecondary: { backgroundColor: C.panel, borderWidth: 1, borderColor: C.line }, actionAccent: { borderColor: C.lime }, actionText: { color: C.bg, fontSize: 10, fontWeight: '900', letterSpacing: 0.6, textAlign: 'center' }, actionTextSecondary: { color: C.white }, actionTextAccent: { color: C.lime }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] }, actionsRow: { flexDirection: 'row', gap: 9, marginTop: 12 }, actionHint: { color: C.muted, fontSize: 10, lineHeight: 15 },
   loadingCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, marginBottom: 14 }, cardTitle: { color: C.white, fontSize: 12, fontWeight: '900', letterSpacing: 0.7 }, errorCard: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: `${C.red}88`, backgroundColor: `${C.red}1A`, marginBottom: 14 }, errorText: { color: '#FCA5A5', fontSize: 12, lineHeight: 18 },
-  overviewGrid: { gap: 12, marginBottom: 8 }, overviewGridWide: { flexDirection: 'row', alignItems: 'stretch' }, overviewPanel: { minWidth: 0, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: '#111C2E', marginBottom: 8 }, overviewPanelWide: { flex: 1 },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 }, kpi: { flexGrow: 1, flexBasis: '46%', minHeight: 86, justifyContent: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel }, kpiValue: { fontSize: 25, fontWeight: '900', fontVariant: ['tabular-nums'] }, kpiLabel: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.7, marginTop: 5 }, stationSmall: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8 }, kpiGridWide: { flexWrap: 'nowrap' }, kpiGridMobile: { flexDirection: 'column' }, kpi: { flexGrow: 1, flexBasis: '46%', minWidth: 0, minHeight: 116, justifyContent: 'space-between', padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#3F4B5A', backgroundColor: '#1A2029' }, kpiWide: { flexBasis: '23%' }, kpiMobile: { flexBasis: '100%' }, kpiValue: { fontSize: 34, lineHeight: 40, fontWeight: '900', fontVariant: ['tabular-nums'] }, kpiLabel: { color: C.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.8, marginTop: 5 }, stationSmall: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   taskCard: { borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel, paddingHorizontal: 13, marginBottom: 16 }, taskRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: 1, borderBottomColor: C.line }, checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: C.slate, alignItems: 'center', justifyContent: 'center' }, checkboxOn: { backgroundColor: C.lime, borderColor: C.lime }, check: { color: C.bg, fontSize: 14, fontWeight: '900' }, taskText: { color: C.white, fontSize: 12, flex: 1 }, taskDone: { color: C.muted, textDecorationLine: 'line-through' },
   incidentForm: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel }, fieldLabel: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9, marginTop: 4 }, incidentTypes: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, incidentType: { paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, incidentTypeSelected: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, incidentTypeText: { color: C.muted, fontSize: 10, fontWeight: '700' }, incidentTypeTextSelected: { color: C.lime }, incidentInput: { minHeight: 44, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: C.white, backgroundColor: C.bg, fontSize: 12 }, incidentDescription: { minHeight: 100 },
-  zoneGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 12 }, zoneCard: { flexGrow: 0, flexBasis: '47%', minWidth: 0, padding: 12, borderWidth: 1, borderColor: C.line, borderRadius: 13, backgroundColor: C.panel }, zoneShort: { borderColor: `${C.amber}88` }, zoneHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }, zoneName: { flex: 1, color: C.white, fontSize: 9, fontWeight: '900', letterSpacing: 0.4 }, zoneCount: { fontSize: 14, fontWeight: '900', fontVariant: ['tabular-nums'] }, zoneTarget: { color: C.muted, fontSize: 10, fontVariant: ['tabular-nums'] }, track: { height: 5, overflow: 'hidden', borderRadius: 4, backgroundColor: C.bg, marginTop: 11 }, fill: { height: '100%', borderRadius: 4 }, zoneState: { fontSize: 8, fontWeight: '900', letterSpacing: 0.5, marginTop: 8 },
-  incidentList: { gap: 10, marginBottom: 12 }, incidentCard: { gap: 10, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#475569', backgroundColor: C.panel }, incidentOpen: { borderColor: `${C.amber}A0` }, incidentAlertTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, incidentTitle: { color: C.white, fontSize: 11, fontWeight: '900', flex: 1, minWidth: 0 }, incidentMeta: { color: C.muted, fontSize: 10, lineHeight: 16 }, incidentBody: { color: C.white, fontSize: 12, lineHeight: 19 },
+  coveragePanel: { paddingHorizontal: 15, paddingVertical: 5, borderWidth: 1, borderColor: '#3F4B5A', borderRadius: 15, backgroundColor: '#1A2029' }, zoneRow: { minHeight: 49, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: '#303945' }, zoneName: { width: 132, color: C.white, fontSize: 12, fontWeight: '700' }, zoneNameCompact: { width: 94 }, track: { flex: 1, height: 8, overflow: 'hidden', borderRadius: 99, backgroundColor: '#303945' }, fill: { height: '100%', borderRadius: 99, backgroundColor: C.lime }, zoneRatio: { width: 54, color: C.lime, fontSize: 13, fontWeight: '800', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  incidentPanel: { overflow: 'hidden', borderRadius: 15, borderWidth: 1, borderColor: '#3F4B5A', backgroundColor: '#1A2029' }, incidentCard: { flexDirection: 'column', gap: 12, padding: 14, borderBottomWidth: 1, borderBottomColor: '#303945' }, incidentCardWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 18 }, incidentOpen: { borderLeftWidth: 3, borderLeftColor: C.red }, incidentCopy: { flex: 1, minWidth: 0, gap: 7 }, incidentList: { gap: 10, marginBottom: 12 }, incidentAlertTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, incidentTitle: { color: C.white, fontSize: 11, fontWeight: '900', flex: 1, minWidth: 0 }, incidentMeta: { color: C.muted, fontSize: 10, lineHeight: 16 }, incidentBody: { color: C.white, fontSize: 12, lineHeight: 19 },
   rosterHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10, marginBottom: 10 }, search: { minHeight: 44, borderWidth: 1, borderColor: C.line, borderRadius: 11, paddingHorizontal: 12, color: C.white, backgroundColor: C.panel, fontSize: 12 }, filters: { flexDirection: 'row', gap: 7, marginTop: 9, marginBottom: 11 }, filter: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 9, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel }, filterOn: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, filterText: { color: C.muted, fontSize: 9, fontWeight: '900' }, filterTextOn: { color: C.lime }, rosterGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, rosterCard: { flexGrow: 1, flexBasis: '46%', gap: 10, padding: 12, borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel }, rosterLine: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9 }, volunteerName: { flex: 1, color: C.white, fontSize: 12, fontWeight: '800' }, rosterPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, rosterFoot: { borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 }, hours: { color: C.white, fontSize: 13, fontWeight: '900', fontVariant: ['tabular-nums'] }, hoursLabel: { color: C.muted, fontSize: 8, letterSpacing: 0.6 },
   notice: { marginTop: 13, padding: 11, borderRadius: 10, backgroundColor: `${C.lime}22`, borderWidth: 1, borderColor: `${C.lime}66` }, noticeText: { color: C.lime, fontSize: 11, lineHeight: 16 }, footer: { color: C.slate, fontSize: 9, textAlign: 'center', letterSpacing: 0.6, marginTop: 18 },
   modalShade: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0009' }, modal: { maxHeight: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: C.bg }, modalContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32 }, modalTop: { minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }, modalHandle: { width: 38, height: 4, borderRadius: 3, backgroundColor: C.slate }, close: { color: C.muted, fontSize: 10, fontWeight: '900' }, detailTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, modalName: { color: C.white, fontSize: 20, fontWeight: '900', marginTop: 3 }, modalBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14, marginBottom: 16 }, detailGrid: { gap: 0, marginBottom: 18 }, detail: { paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: C.line }, detailLabel: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.7, marginBottom: 4 }, detailValue: { color: C.white, fontSize: 12, lineHeight: 18 },
