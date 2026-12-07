@@ -1,10 +1,15 @@
 /* Global web font tokens consumed by the shared theme configuration. */
+/* Defined on :root so custom font variables are available across the web document. */
 :root {
+  /* Primary UI/display font stack with system sans-serif and emoji fallbacks */
   --font-display:
     Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji,
     Segoe UI Symbol, Noto Color Emoji;
+  /* Monospace stack for code, timers, or technical labels */
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
+  /* Rounded sans stack with platform-specific CJK/Apple fallbacks */
   --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
+  /* Classic serif fallback stack */
   --font-serif: Georgia, 'Times New Roman', serif;
 }
