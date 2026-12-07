@@ -15,9 +15,16 @@ import { OutdoorPalette, Spacing } from '@/constants/theme';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
+// Switch between a floating bottom bar on smaller viewports and a left sidebar on desktop
 const DESKTOP_BREAKPOINT = 900;
+
+// Web-only image blend and selection styles cast for React Native's ImageStyle type
 const runnerBlendStyle = { mixBlendMode: 'lighten', userSelect: 'none' } as unknown as ImageStyle;
 
+/**
+ * Renders the web tab shell with responsive navigation (`Profile` and `Dashboard`)
+ * and an active route content slot.
+ */
 export default function AppTabs() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= DESKTOP_BREAKPOINT;
@@ -34,19 +41,26 @@ export default function AppTabs() {
           </TabTrigger>
         </CustomTabList>
       </TabList>
+      {/* Active route screen renders inside this slot */}
       <TabSlot style={styles.slot} />
     </Tabs>
   );
 }
 
+/**
+ * Renders a single tab button with spring scale feedback on focus and press.
+ */
 export function TabButton({ children, isFocused, isDesktop, ...props }: TabTriggerSlotProps & { isDesktop: boolean }) {
+  // Strip `ref` before spreading props onto `Pressable` so the animated wrapper manages layout cleanly
   const { ref: _ref, ...pressableProps } = props;
   const [scale] = useState(() => new Animated.Value(1));
 
+  // Subtle scale boost when a tab becomes active
   useEffect(() => {
     Animated.spring(scale, { toValue: isFocused ? 1.015 : 1, damping: 16, stiffness: 190, useNativeDriver: false }).start();
   }, [isFocused, scale]);
 
+  // Animate press-in / press-out feedback while preserving the focused scale state
   function animatePress(toValue: number) {
     Animated.spring(scale, { toValue, damping: 14, stiffness: 230, useNativeDriver: false }).start();
   }
@@ -61,6 +75,7 @@ export function TabButton({ children, isFocused, isDesktop, ...props }: TabTrigg
             <ThemedText type="smallBold" themeColor={isFocused ? 'text' : 'textSecondary'} style={isFocused && styles.tabButtonSelectedText}>
               {children}
             </ThemedText>
+            {/* Indicator dot shown on the active tab in desktop sidebar mode */}
             {isFocused && isDesktop ? <View style={styles.activeMark} /> : null}
           </View>
         </ThemedView>
@@ -69,16 +84,24 @@ export function TabButton({ children, isFocused, isDesktop, ...props }: TabTrigg
   );
 }
 
+/**
+ * Renders the responsive navigation container: a full-height sidebar with branding,
+ * decorative runner artwork, and live status on desktop, or a compact floating bar on mobile.
+ */
 export function CustomTabList(props: TabListProps & { isDesktop: boolean }) {
   const { isDesktop, ...tabListProps } = props;
   return (
     <View {...tabListProps} style={[styles.tabListContainer, isDesktop ? styles.desktopNav : styles.mobileNav]}>
       <ThemedView type="backgroundElement" style={[styles.innerContainer, isDesktop ? styles.desktopInner : styles.mobileInner]}>
+        {/* Desktop-only brand header */}
         {isDesktop ? <View style={styles.brand}>
           <View style={styles.brandMark}><Image source={require('../../public/runner-bg.jpg')} resizeMode="cover" style={styles.brandLogo} /></View>
           <ThemedText type="smallBold" style={styles.brandText}>VOLUNTEER SAFE</ThemedText>
         </View> : null}
+
         <View style={[styles.links, isDesktop ? styles.desktopLinks : styles.mobileLinks]}>{tabListProps.children}</View>
+
+        {/* Desktop-only decorative artwork space between links and footer indicator */}
         {isDesktop ? <View style={styles.runnerSpace}>
           <Image
             source={{ uri: '/runner-bg.jpg' }}
@@ -88,6 +111,8 @@ export function CustomTabList(props: TabListProps & { isDesktop: boolean }) {
             style={[styles.runnerImage, runnerBlendStyle]}
           />
         </View> : null}
+
+        {/* Desktop-only event status badge pinned to the bottom of the sidebar */}
         {isDesktop ? <View style={[styles.liveIndicator, styles.desktopLiveIndicator]}>
           <View style={styles.liveDot} />
           <ThemedText type="small" themeColor="textSecondary">LIVE EVENT</ThemedText>
@@ -97,6 +122,7 @@ export function CustomTabList(props: TabListProps & { isDesktop: boolean }) {
   );
 }
 
+// Responsive layout and styling for the web tab shell, sidebar, and floating mobile bar
 const styles = StyleSheet.create({
   shell: { flex: 1, minHeight: '100%', backgroundColor: OutdoorPalette.asphalt },
   desktopShell: { flexDirection: 'row' },
@@ -127,6 +153,4 @@ const styles = StyleSheet.create({
   tabButtonSelectedText: { color: OutdoorPalette.asphalt },
   pressed: { opacity: 0.72 },
   liveIndicator: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.one },
-  desktopLiveIndicator: { marginTop: 'auto', justifyContent: 'flex-start', paddingHorizontal: 8, paddingVertical: 12 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: OutdoorPalette.neon },
-});
+  desktopLiveIndicator: { marginTop: 'auto', justifyContent: 'flex
