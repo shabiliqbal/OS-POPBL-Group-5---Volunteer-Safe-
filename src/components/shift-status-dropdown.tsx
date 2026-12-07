@@ -5,12 +5,14 @@ import { Dimensions, Modal, Pressable, StyleSheet, Text, View } from 'react-nati
 import { OutdoorPalette } from '../constants/theme';
 import { getNowTimestamp, type ShiftStatus } from '../lib/volunteer-profile';
 
+// Visual metadata for each shift state pill and menu row
 const SHIFT_OPTIONS: { value: ShiftStatus; label: string; detail: string; color: string; background: string; dot: string }[] = [
   { value: 'ON_SHIFT', label: 'ON SHIFT', detail: 'Available and working', color: OutdoorPalette.asphalt, background: OutdoorPalette.emerald, dot: '#087A46' },
   { value: 'ON_BREAK', label: 'ON BREAK', detail: 'Taking a short break', color: OutdoorPalette.asphalt, background: OutdoorPalette.amber, dot: OutdoorPalette.orange },
   { value: 'OFF_SHIFT', label: 'OFF SHIFT', detail: 'Shift ended', color: '#E2E8F0', background: OutdoorPalette.shiftOffSurface, dot: OutdoorPalette.slate },
 ];
 
+/** Formats a millisecond duration as zero-padded `HH:MM:SS`. */
 function formatElapsed(milliseconds: number) {
   const totalSeconds = Math.floor(milliseconds / 1000);
   const hours = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
@@ -19,6 +21,10 @@ function formatElapsed(milliseconds: number) {
   return `${hours}:${minutes}:${seconds}`;
 }
 
+/**
+ * Renders a compact shift status badge (with a live timer when `ON_SHIFT`)
+ * and opens a modal menu to switch between shift states when editable.
+ */
 export function ShiftStatusDropdown({
   status,
   startedAt,
@@ -32,22 +38,28 @@ export function ShiftStatusDropdown({
   editable?: boolean;
   disabled?: boolean;
 }) {
+  // Ref used to measure the trigger pill in screen coordinates before opening the modal menu
   const triggerRef = useRef<ComponentRef<typeof View>>(null);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(0);
   const [anchor, setAnchor] = useState({ top: 120, right: 16 });
+
   const selected = SHIFT_OPTIONS.find((option) => option.value === status) ?? SHIFT_OPTIONS[2];
   const canEdit = editable && !!onChange && !disabled;
+
+  // Only show live elapsed time while actively ON_SHIFT with a known start timestamp
   const elapsed = status === 'ON_SHIFT' && startedAt !== null
     ? formatElapsed(Math.max(0, (now || startedAt) - startedAt))
     : null;
 
+  // Tick once per second while ON_SHIFT to keep the elapsed timer current
   useEffect(() => {
     if (status !== 'ON_SHIFT') return;
     const interval = setInterval(() => setNow(getNowTimestamp()), 1000);
     return () => clearInterval(interval);
   }, [status]);
 
+  // Measure trigger bounds and clamp the dropdown menu inside the visible window
   function openMenu() {
     if (!canEdit) return;
     triggerRef.current?.measureInWindow((x, y, width, height) => {
@@ -62,6 +74,7 @@ export function ShiftStatusDropdown({
 
   return (
     <>
+      {/* collapsable={false} ensures Android can measure the wrapper view in the window */}
       <View ref={triggerRef} collapsable={false}>
         <Pressable
           accessibilityRole={canEdit ? 'button' : 'text'}
@@ -78,6 +91,8 @@ export function ShiftStatusDropdown({
           {canEdit ? <Text style={[styles.chevron, { color: selected.color }]}>⌄</Text> : null}
         </Pressable>
       </View>
+
+      {/* Transparent modal backdrop and positioned shift status picker */}
       <Modal transparent visible={open} animationType="fade" statusBarTranslucent onRequestClose={() => setOpen(false)}>
         <View style={styles.modalRoot}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close shift status menu" style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
@@ -112,6 +127,7 @@ export function ShiftStatusDropdown({
   );
 }
 
+// Styles for the status pill trigger and floating shift menu
 const styles = StyleSheet.create({
   pill: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
   dot: { width: 8, height: 8, borderRadius: 4 },
