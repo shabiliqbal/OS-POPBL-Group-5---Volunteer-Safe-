@@ -13,6 +13,7 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function TabTwoScreen() {
+  // Read safe-area insets and add bottom tab bar clearance so content isn't covered
   const safeAreaInsets = useSafeAreaInsets();
   const insets = {
     ...safeAreaInsets,
@@ -20,6 +21,7 @@ export default function TabTwoScreen() {
   };
   const theme = useTheme();
 
+  // Apply platform-specific padding (Android handles safe areas manually; web uses fixed spacing)
   const contentPlatformStyle = Platform.select({
     android: {
       paddingTop: insets.top,
@@ -39,6 +41,7 @@ export default function TabTwoScreen() {
       contentInset={insets}
       contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
       <ThemedView style={styles.container}>
+        {/* Screen title, intro copy, and link to external Expo documentation */}
         <ThemedView style={styles.titleContainer}>
           <ThemedText type="subtitle">Explore</ThemedText>
           <ThemedText style={styles.centerText} themeColor="textSecondary">
@@ -49,6 +52,7 @@ export default function TabTwoScreen() {
             <Pressable style={({ pressed }) => pressed && styles.pressed}>
               <ThemedView type="backgroundElement" style={styles.linkButton}>
                 <ThemedText type="link">Expo documentation</ThemedText>
+                {/* Platform-adaptive icon: external square on iOS, link icon on Android/web */}
                 <SymbolView
                   tintColor={theme.text}
                   name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
@@ -59,6 +63,7 @@ export default function TabTwoScreen() {
           </ExternalLink>
         </ThemedView>
 
+        {/* Expandable reference sections covering routing, platforms, media, themes, and animations */}
         <ThemedView style={styles.sectionsWrapper}>
           <Collapsible title="File-based routing">
             <ThemedText type="small">
@@ -120,12 +125,15 @@ export default function TabTwoScreen() {
             </ThemedText>
           </Collapsible>
         </ThemedView>
+
+        {/* Render web-only badge when viewing on the web platform */}
         {Platform.OS === 'web' && <WebBadge />}
       </ThemedView>
     </ScrollView>
   );
 }
 
+// Layout and media styles for the Explore screen
 const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
