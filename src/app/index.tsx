@@ -1,7 +1,7 @@
 /** Volunteer profile screen: handles account access, profile setup, shift state, and live status updates. */
 import { useEffect, useState } from 'react';
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { auth } from '../../firebaseConfig';
@@ -41,6 +41,8 @@ function friendlyAuthError(error: unknown) {
 }
 
 export default function VolunteerScreen() {
+  const { width } = useWindowDimensions();
+  const desktopLayout = width >= 900;
   // Authentication and volunteer profile state
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -282,8 +284,8 @@ export default function VolunteerScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.banner}>
+      <ScrollView contentContainerStyle={[styles.container, desktopLayout && styles.containerDesktop]}>
+          <View style={[styles.banner, desktopLayout && styles.bannerDesktop]}>
           <Image source={require('../../assets/images/splash-icon.png')} style={styles.bannerLogo} resizeMode="contain" />
           <View style={styles.bannerCopy}>
             <Text style={styles.eyebrow}>VOLUNTEER SAFE</Text>
@@ -367,9 +369,9 @@ export default function VolunteerScreen() {
           </View>
         ) : (
           <>
-            <View style={styles.card}>
-              <View style={styles.profileHeader}>
-                <VolunteerAvatar avatarId={profile.avatarId} size={56} />
+            <View style={[styles.card, desktopLayout && styles.profileCardDesktop]}>
+              <View style={[styles.profileHeader, desktopLayout && styles.profileHeaderDesktop]}>
+                <VolunteerAvatar avatarId={profile.avatarId} size={desktopLayout ? 82 : 56} />
                 <View style={styles.profileMeta}>
                   <Text style={styles.volunteerName}>{profile.name}</Text>
                   <Text style={styles.roleText}>Role: {profile.role} • Station: {profile.workstation}</Text>
@@ -397,7 +399,7 @@ export default function VolunteerScreen() {
 
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Task Availability</Text>
-              <View style={styles.optionList}>
+              <View style={[styles.optionList, desktopLayout && styles.optionListDesktop]}>
                 {statusOptions.map((option) => {
                   const selected = profile.status === option.value;
                   const disabled = !canUpdateTask || savingStatus !== null || savingShift;
@@ -408,6 +410,7 @@ export default function VolunteerScreen() {
                       onPress={() => updateStatus(option.value)}
                       style={[
                         styles.optionCard,
+                        desktopLayout && styles.optionCardDesktop,
                         selected && { borderColor: option.color, backgroundColor: option.tint },
                         !canUpdateTask && styles.disabledCard,
                       ]}
@@ -425,7 +428,7 @@ export default function VolunteerScreen() {
 
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Workstation Assignment</Text>
-              <View style={styles.chipWrap}>
+              <View style={[styles.chipWrap, desktopLayout && styles.chipWrapDesktop]}>
                 {WORKSTATIONS.map((station) => {
                   const selected = profile.workstation === station;
                   const disabled = !canAssignWorkstation || savingWorkstation || savingShift;
@@ -459,13 +462,16 @@ export default function VolunteerScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: OutdoorPalette.asphalt },
-  container: { padding: 16, gap: 14, paddingBottom: 96 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  container: { width: '100%', maxWidth: 1180, alignSelf: 'center', padding: 16, gap: 14, paddingBottom: 96 },
+  containerDesktop: { padding: 24, gap: 16 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: OutdoorPalette.border },
+  bannerDesktop: { minHeight: 52, paddingBottom: 16, marginBottom: 0 },
   bannerLogo: { width: 42, height: 42, borderRadius: 12 },
   bannerCopy: { flex: 1 },
   eyebrow: { color: OutdoorPalette.neon, fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
   title: { color: OutdoorPalette.text, fontSize: 22, fontWeight: '900' },
   card: { backgroundColor: OutdoorPalette.charcoal, borderColor: OutdoorPalette.border, borderWidth: 1, borderRadius: 18, padding: 16, gap: 12 },
+  profileCardDesktop: { padding: 22, borderRadius: 20 },
   messageBox: { backgroundColor: '#3B1D1D', borderColor: '#EF4444', borderWidth: 1, borderRadius: 14, padding: 12 },
   messageText: { color: '#FECACA', fontSize: 13, fontWeight: '600' },
   helperText: { color: OutdoorPalette.secondaryText, fontSize: 12 },
@@ -481,16 +487,20 @@ const styles = StyleSheet.create({
   secondaryButton: { backgroundColor: OutdoorPalette.raised, borderColor: OutdoorPalette.border, borderWidth: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center' },
   secondaryButtonText: { color: OutdoorPalette.text, fontSize: 13, fontWeight: '800' },
   sectionTitle: { color: OutdoorPalette.text, fontSize: 16, fontWeight: '800' },
-  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  profileHeaderDesktop: { minHeight: 100, flexWrap: 'nowrap', gap: 18 },
   profileMeta: { flex: 1, gap: 2 },
   volunteerName: { color: OutdoorPalette.text, fontSize: 17, fontWeight: '800' },
   roleText: { color: OutdoorPalette.secondaryText, fontSize: 12 },
   pickerWrap: { marginTop: 4 },
   optionList: { gap: 8 },
-  optionCard: { backgroundColor: OutdoorPalette.raised, borderColor: OutdoorPalette.border, borderWidth: 1.5, borderRadius: 14, padding: 12, gap: 3 },
+  optionListDesktop: { flexDirection: 'row' },
+  optionCard: { flex: 1, backgroundColor: OutdoorPalette.raised, borderColor: OutdoorPalette.border, borderWidth: 1.5, borderRadius: 14, padding: 12, gap: 3 },
+  optionCardDesktop: { minHeight: 112, justifyContent: 'center', padding: 16 },
   optionTitle: { fontSize: 14, fontWeight: '900' },
   optionDetail: { color: OutdoorPalette.secondaryText, fontSize: 12 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chipWrapDesktop: { gap: 10 },
   chip: { backgroundColor: OutdoorPalette.raised, borderColor: OutdoorPalette.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   chipSelected: { backgroundColor: OutdoorPalette.neon, borderColor: OutdoorPalette.neon },
   chipText: { color: OutdoorPalette.text, fontSize: 12, fontWeight: '700' },
