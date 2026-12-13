@@ -16,7 +16,7 @@ Large event operations depend on accurate personnel placement across multiple ph
 
 \*\*VolunteerSafe\*\* addresses this challenge with a real-time cross-platform application (built with React Native, Expo Router, and Firebase Realtime Database) featuring two role-driven views:
 
-1. \*\*Volunteer View (\`src/app/index.tsx\` \& \`src/app/dashboard.tsx\`):\*\* Allows volunteers to authenticate via Firebase Auth, configure their profile and avatar, toggle shift states (\`ON\_SHIFT\`, \`ON\_BREAK\`, \`OFF\_SHIFT\`), assign themselves to a workstation, update task availability (\`Helping\`, \`Busy\`, \`No Task\`), and submit incident alerts.
+1. \*\*Volunteer View (\`src/app/index.tsx\` \& \`src/app/dashboard.tsx\`):\*\* Allows volunteers to authenticate via Firebase Auth, configure their profile and avatar, choose from \`Helping\`, \`On Break\`, and \`Off Shift\`, assign themselves to a workstation, and submit incident alerts.
 2. \*\*Supervisor / Manager Command View (\`src/app/dashboard.tsx\`):\*\* Displays live team KPIs, zone staffing progress against target headcounts, an active incident alert feed with acknowledgment controls, and live roster overrides (reassigning stations or overriding shift statuses).
 
 \---
@@ -70,7 +70,7 @@ VolunteerSafe applies IPC principles across both local runtime layers and distri
 
 \## 5. Key Functional Modules \& Realtime Database Schema
 
-1. \*\*\`volunteers/{uid}\` Node:\*\* Stores \`uid\`, \`role\` (\`volunteer\` \| \`supervisor\` \| \`manager\`), \`name\`, \`shiftStatus\` (\`ON\_SHIFT\` \| \`ON\_BREAK\` \| \`OFF\_SHIFT\`), \`status\` (\`Helping\` \| \`Busy\` \| \`No Task\`), \`workstation\` (\`Main Stage\`, \`Registration\`, \`Aid Station\`, \`Starting Point\`, \`Information Desk\`, \`Unassigned\`), and shift timing fields (\`shiftStartedAt\`, \`shiftWorkedMs\`, \`workPeriodStartedAt\`).
+1. \*\*\`volunteers/{uid}\` Node:\*\* Stores \`uid\`, \`role\` (\`volunteer\` \| \`supervisor\` \| \`manager\`), \`name\`, \`shiftStatus\` (\`ON\_SHIFT\` \| \`ON\_BREAK\` \| \`OFF\_SHIFT\`), task availability (\`Helping\` or the internal standby value \`No Task\`), \`workstation\` (\`Main Stage\`, \`Registration\`, \`Aid Station\`, \`Starting Point\`, \`Information Desk\`, \`Unassigned\`), and shift timing fields (\`shiftStartedAt\`, \`shiftWorkedMs\`, \`workPeriodStartedAt\`).
 2. \*\*\`stats\` Node:\*\* Aggregates live team metrics (\`totalCount\`, \`onShiftCount\`, \`onBreakCount\`, \`helpingVolunteersCount\`) computed from active volunteer records and shared with the volunteer Team Pulse view.
 3. \*\*\`incidents\` Node:\*\* Stores incident reports (\`reporterUid\`, \`reporterName\`, \`type\`, \`location\`, \`description\`, \`status\`: \`'OPEN'\` \| \`'ACKNOWLEDGED'\`, \`createdAt\`, \`acknowledgedBy\`) pushed by volunteers and acknowledged in real time by supervisors.
 

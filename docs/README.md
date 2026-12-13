@@ -24,7 +24,7 @@
 
 \## Assigned Theme \& Core OS Concepts
 
-\*\*Problem Solved:\*\* Event volunteer teams often rely on manual check-ins and fragmented group chats, causing blind spots in zone staffing and delayed incident response. \*\*VolunteerSafe\*\* provides a dual-role mobile and web application (Volunteer Check-In \& Supervisor Live Ops Command) where volunteers select workstations (\`Main Stage\`, \`Registration\`, \`Aid Station\`, \`Starting Point\`, \`Information Desk\`), manage shift states (\`ON\_SHIFT\`, \`ON\_BREAK\`, \`OFF\_SHIFT\`), broadcast live availability (\`Helping\`, \`Busy\`, \`No Task\`), and submit real-time incident alerts synchronized through \*\*Firebase Realtime Database\*\*.
+\*\*Problem Solved:\*\* Event volunteer teams often rely on manual check-ins and fragmented group chats, causing blind spots in zone staffing and delayed incident response. \*\*VolunteerSafe\*\* provides a dual-role mobile and web application (Volunteer Check-In \& Supervisor Live Ops Command) where volunteers select workstations (\`Main Stage\`, \`Registration\`, \`Aid Station\`, \`Starting Point\`, \`Information Desk\`), choose \`Helping\`, \`On Break\`, or \`Off Shift\`, and submit real-time incident alerts synchronized through \*\*Firebase Realtime Database\*\*.
 
 \* \*\*Multithreading \& Concurrent Execution:\*\* Separates the main UI rendering thread (60fps React Native / Expo UI \& live 1-second shift clocks) from asynchronous background Firebase Realtime Database I/O (\`set\`, \`update\`, \`push\`) and WebSocket listeners (\`onValue\`), using optimistic local state updates with automatic rollback on network failure.
 

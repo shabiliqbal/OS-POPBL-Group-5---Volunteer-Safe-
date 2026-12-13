@@ -4,8 +4,8 @@ import { onValue, ref, serverTimestamp, set, type Unsubscribe } from 'firebase/d
 import { database } from '../../firebaseConfig';
 import { type AccessoryId, type AvatarId, getAccessoryOption, getAvatarOption } from '../components/volunteer-avatar';
 
-// Volunteer task availability states shown on the app
-export type VolunteerStatus = 'Busy' | 'Helping' | 'No Task';
+// Task availability saved to Firebase; shift state is tracked separately below.
+export type VolunteerStatus = 'Helping' | 'No Task';
 
 // Shift lifecycle states for tracking active work, breaks, and off-shift status
 export type ShiftStatus = 'ON_SHIFT' | 'ON_BREAK' | 'OFF_SHIFT';
@@ -55,9 +55,9 @@ export function watchVolunteerProfile(
 ): Unsubscribe {
   return onValue(ref(database, `volunteers/${uid}`), (snapshot) => {
     const value = snapshot.val();
-    // Require matching uid, a string name, and a valid VolunteerStatus before normalizing
-    if (value && value.uid === uid && typeof value.name === 'string' &&
-      (value.status === 'Busy' || value.status === 'Helping' || value.status === 'No Task')) {
+    // Keep older records readable while normalizing retired or unknown task states to standby.
+    if (value && value.uid === uid && typeof value.name === 'string' && typeof value.status === 'string') {
+      const status: VolunteerStatus = value.status === 'Helping' ? 'Helping' : 'No Task';
       // Derive shiftStatus from explicit shiftStatus or fall back to legacy `onShift` boolean
       const shiftStatus: ShiftStatus = value.shiftStatus === 'ON_SHIFT' || value.shiftStatus === 'ON_BREAK' || value.shiftStatus === 'OFF_SHIFT'
         ? value.shiftStatus
@@ -72,7 +72,7 @@ export function watchVolunteerProfile(
         ? (typeof value.workPeriodStartedAt === 'number' ? value.workPeriodStartedAt : shiftStartedAt)
         : null;
       const role: VolunteerRole = value.role === 'manager' || value.role === 'supervisor' ? value.role : 'volunteer';
-      onProfile({ uid, role, name: value.name, status: value.status, onShift: shiftStatus !== 'OFF_SHIFT', shiftStatus, shiftStartedAt, shiftWorkedMs, workPeriodStartedAt, avatarId: getAvatarOption(value.avatarId).id, accessoryId: getAccessoryOption(value.accessoryId), workstation: getWorkstation(value.workstation) });
+      onProfile({ uid, role, name: value.name, status, onShift: shiftStatus !== 'OFF_SHIFT', shiftStatus, shiftStartedAt, shiftWorkedMs, workPeriodStartedAt, avatarId: getAvatarOption(value.avatarId).id, accessoryId: getAccessoryOption(value.accessoryId), workstation: getWorkstation(value.workstation) });
     } else {
       onProfile(null);
     }

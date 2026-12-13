@@ -7,10 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { auth, database } from '../../firebaseConfig';
 import { VolunteerAvatar } from '../components/volunteer-avatar';
-import { getNowTimestamp, WORKSTATIONS, type ShiftStatus, type Workstation } from '../lib/volunteer-profile';
-
-// Active task state shown for a volunteer on the dashboard
-type VolunteerStatus = 'Busy' | 'Helping' | 'No Task';
+import { getNowTimestamp, WORKSTATIONS, type ShiftStatus, type VolunteerStatus, type Workstation } from '../lib/volunteer-profile';
 
 // Volunteer record shape stored in Firebase Realtime Database (optional fields support partial records)
 type Volunteer = {
@@ -24,7 +21,7 @@ type Volunteer = {
 type Stats = { totalCount: number; helpingVolunteersCount: number; onShiftCount: number; onBreakCount: number };
 
 // Filter options for narrowing the volunteer roster by shift state
-type Filter = 'All' | 'Helping' | 'Busy' | 'No Task' | 'On Shift' | 'On Break' | 'Off Shift';
+type Filter = 'All' | 'On Shift' | 'Helping' | 'On Break' | 'Off Shift';
 
 // Event zone with a target volunteer staffing count
 type Zone = { name: string; target: number };
@@ -79,11 +76,11 @@ function currentShiftTimer(v: Volunteer, now: number) {
 // Human-readable status label combining shift state and active task status
 function labelStatus(v: Volunteer) {
   const state = shiftStatus(v);
-  return state === 'ON_BREAK' ? 'On Break' : state === 'OFF_SHIFT' ? 'Off Shift' : v.status === 'Helping' ? 'Helping' : v.status === 'Busy' ? 'Busy' : 'No Task';
+  return state === 'ON_BREAK' ? 'On Break' : state === 'OFF_SHIFT' ? 'Off Shift' : v.status === 'Helping' ? 'Helping' : 'On Shift';
 }
 
 // Accent color corresponding to a volunteer's current shift/task status
-function statusColor(v: Volunteer) { const state = shiftStatus(v); return state === 'ON_BREAK' ? C.amber : state === 'OFF_SHIFT' ? C.slate : v.status === 'Helping' ? C.lime : C.amber; }
+function statusColor(v: Volunteer) { const state = shiftStatus(v); return state === 'ON_BREAK' ? C.amber : state === 'OFF_SHIFT' ? C.slate : v.status === 'Helping' ? C.lime : C.slate; }
 
 // Pill badge component with status dot
 function Badge({ children, color = C.lime, large = false }: { children: string; color?: string; large?: boolean }) {
@@ -202,16 +199,14 @@ export default function DashboardScreen() {
   const baseRoster = liveRoster;
   const counts = stats ?? ZERO;
 
-  // Apply search query and task/shift filter to the roster
+  // Apply search query and shift filter to the roster
   const shownRoster = baseRoster.filter(([, v]) => {
     const q = search.trim().toLocaleLowerCase();
     const found = !q || `${v.name ?? ''} ${v.workstation ?? ''} ${v.skill ?? ''}`.toLocaleLowerCase().includes(q);
     const state = shiftStatus(v);
     const statusMatches = filter === 'All'
-      || (filter === 'Helping' && state === 'ON_SHIFT' && v.status === 'Helping')
-      || (filter === 'Busy' && state === 'ON_SHIFT' && v.status === 'Busy')
-      || (filter === 'No Task' && state === 'ON_SHIFT' && v.status !== 'Helping' && v.status !== 'Busy')
       || (filter === 'On Shift' && state === 'ON_SHIFT')
+      || (filter === 'Helping' && state === 'ON_SHIFT' && v.status === 'Helping')
       || (filter === 'On Break' && state === 'ON_BREAK')
       || (filter === 'Off Shift' && state === 'OFF_SHIFT');
     return found && statusMatches;
@@ -219,10 +214,8 @@ export default function DashboardScreen() {
 
   const filterOptions: { value: Filter; count: number }[] = [
     { value: 'All', count: baseRoster.length },
-    { value: 'Helping', count: baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status === 'Helping').length },
-    { value: 'Busy', count: baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status === 'Busy').length },
-    { value: 'No Task', count: baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status !== 'Helping' && v.status !== 'Busy').length },
     { value: 'On Shift', count: counts.onShiftCount },
+    { value: 'Helping', count: baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status === 'Helping').length },
     { value: 'On Break', count: counts.onBreakCount },
     { value: 'Off Shift', count: Math.max(0, counts.totalCount - counts.onShiftCount - counts.onBreakCount) },
   ];
@@ -406,10 +399,9 @@ export default function DashboardScreen() {
       {/* Supervisor view: team snapshot, zone coverage, live incidents, and filterable roster */}
       {userId && !loading && supervisorView ? <>
         <View style={s.sectionHead}><Text style={s.sectionTitle}>TEAM SNAPSHOT</Text></View>
-        {width < 560 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.kpiStrip}>{[
-          ['TOTAL VOLUNTEERS', counts.totalCount], ['ON SHIFT', counts.onShiftCount], ['ON BREAK', counts.onBreakCount],
-          ['BUSY / NO TASK', baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status !== 'Helping').length],
-        ].map(([label, value]) => <Kpi key={String(label)} label={String(label)} value={value as number} color={label === 'ON BREAK' ? C.amber : label === 'BUSY / NO TASK' ? C.amber : C.lime} mobile />)}</ScrollView> : <View style={[s.kpiGrid, isWideLayout && s.kpiGridWide]}>{[
+        {width < 560 ? <View style={[s.kpiGrid, s.kpiGridMobile]}>{[
+          ['TOTAL VOLUNTEERS', counts.totalCount], ['ON SHIFT', counts.onShiftCount], ['ACTIVELY HELPING', counts.helpingVolunteersCount], ['ON BREAK', counts.onBreakCount],
+        ].map(([label, value]) => <Kpi key={String(label)} label={String(label)} value={value as number} color={label === 'ON BREAK' ? C.amber : C.lime} mobile />)}</View> : <View style={[s.kpiGrid, isWideLayout && s.kpiGridWide]}>{[
           ['TOTAL VOLUNTEERS', counts.totalCount], ['ON SHIFT', counts.onShiftCount], ['ACTIVELY HELPING', counts.helpingVolunteersCount], ['ON BREAK', counts.onBreakCount],
         ].map(([label, value]) => <Kpi key={String(label)} label={String(label)} value={value as number} color={label === 'ON BREAK' ? C.amber : C.lime} wide={isWideLayout} />)}</View>}
 
@@ -418,7 +410,7 @@ export default function DashboardScreen() {
         <View style={s.rosterPanel}>
           <View style={s.rosterToolbar}>
             <View style={s.rosterTitleBlock}><View style={s.rosterTitleLine}><Text style={s.sectionTitle}>{width < 560 ? 'ACTIVE ROSTER' : 'VOLUNTEER ROSTER'}</Text><Badge color={C.slate}>{`${baseRoster.length} VOLUNTEERS`}</Badge></View>
-              {width >= 560 ? <View style={s.rosterSummary}><Badge color={C.lime}>{`${baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status === 'Helping').length} HELPING`}</Badge><Badge color={C.amber}>{`${baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status === 'Busy').length} BUSY`}</Badge><Badge color={C.amber}>{`${baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status !== 'Helping' && v.status !== 'Busy').length} NO TASK`}</Badge><Badge color={C.slate}>{`${counts.onShiftCount} ON SHIFT`}</Badge><Badge color={C.slate}>{`${Math.max(0, counts.totalCount - counts.onShiftCount - counts.onBreakCount)} OFF SHIFT`}</Badge></View> : null}
+              {width >= 560 ? <View style={s.rosterSummary}><Badge color={C.slate}>{`${counts.onShiftCount} ON SHIFT`}</Badge><Badge color={C.lime}>{`${counts.helpingVolunteersCount} HELPING`}</Badge><Badge color={C.amber}>{`${counts.onBreakCount} ON BREAK`}</Badge><Badge color={C.slate}>{`${Math.max(0, counts.totalCount - counts.onShiftCount - counts.onBreakCount)} OFF SHIFT`}</Badge></View> : null}
             </View>
             <View style={[s.rosterControls, width < 700 && s.rosterControlsMobile]}><TextInput accessibilityLabel="Search volunteers by name or station" placeholder="Search / filter volunteers…" placeholderTextColor={C.slate} value={search} onChangeText={setSearch} style={s.search} returnKeyType="search" />{width < 560 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filtersMobile}>{filterOptions.map(({ value, count }) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={[s.filter, filter === value && s.filterOn]}><Text style={[s.filterText, filter === value && s.filterTextOn]}>{value} ({count})</Text></Pressable>)}</ScrollView> : <View style={s.filters}>{filterOptions.map(({ value, count }) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={[s.filter, filter === value && s.filterOn]}><Text style={[s.filterText, filter === value && s.filterTextOn]}>{value} ({count})</Text></Pressable>)}</View>}</View>
           </View>
@@ -457,7 +449,7 @@ function RosterRow({ volunteer, now, wide = false, onPress }: { volunteer: Volun
   const color = statusColor(volunteer);
   return <Pressable accessibilityRole="button" accessibilityLabel={`View ${volunteer.name ?? 'volunteer'} details`} onPress={onPress} style={({ pressed }) => [s.rosterCard, wide && s.rosterCardWide, pressed && s.pressed]}>
     <View style={[s.rosterPerson, wide && s.colPerson]}><VolunteerAvatar avatarId={volunteer.avatarId} size={wide ? 40 : 34} /><View style={s.rosterIdentity}><Text numberOfLines={1} style={s.volunteerName}>{volunteer.name ?? 'Volunteer'}</Text><Text numberOfLines={1} style={s.rosterStation}>{volunteer.skill ?? volunteer.workstation ?? 'Volunteer'}</Text></View></View>
-    {wide ? <><View style={s.colStatus}><Badge color={color}>{labelStatus(volunteer).toUpperCase()}</Badge></View><Text numberOfLines={1} style={[s.rosterValue, s.colStation]}>{state === 'OFF_SHIFT' ? 'Off-site' : volunteer.workstation ?? 'Unassigned'}</Text><Text style={[s.rosterValue, s.colShift]}>{state === 'ON_SHIFT' ? 'On Shift' : state === 'ON_BREAK' ? 'On Break' : 'Off Shift'}</Text><View style={[s.colActivity, s.rosterActivity]}><Text style={s.rosterHours}>{elapsed(volunteer, now)}</Text><Text numberOfLines={1} style={s.rosterStation}>{volunteer.status === 'Helping' ? 'Helping team' : volunteer.status === 'Busy' ? 'Assigned task' : state === 'ON_BREAK' ? 'Break' : 'Standby'}</Text></View><View style={[s.colTime, s.rosterActivity]}><Text style={s.rosterHours}>{currentShiftTimer(volunteer, now)}</Text><View style={s.timeTrack}><View style={s.timeFill} /></View></View><Text style={[s.rosterValue, s.colAction]}>›</Text></> : <><Badge color={color}>{labelStatus(volunteer).toUpperCase()}</Badge><Text style={s.rosterHours}>{elapsed(volunteer, now)}</Text></>}
+    {wide ? <><View style={s.colStatus}><Badge color={color}>{labelStatus(volunteer).toUpperCase()}</Badge></View><Text numberOfLines={1} style={[s.rosterValue, s.colStation]}>{state === 'OFF_SHIFT' ? 'Off-site' : volunteer.workstation ?? 'Unassigned'}</Text><Text style={[s.rosterValue, s.colShift]}>{state === 'ON_SHIFT' ? 'On Shift' : state === 'ON_BREAK' ? 'On Break' : 'Off Shift'}</Text><View style={[s.colActivity, s.rosterActivity]}><Text style={s.rosterHours}>{elapsed(volunteer, now)}</Text><Text numberOfLines={1} style={s.rosterStation}>{volunteer.status === 'Helping' ? 'Available to help' : state === 'ON_BREAK' ? 'Resting' : 'Standby'}</Text></View><View style={[s.colTime, s.rosterActivity]}><Text style={s.rosterHours}>{currentShiftTimer(volunteer, now)}</Text><View style={s.timeTrack}><View style={s.timeFill} /></View></View><Text style={[s.rosterValue, s.colAction]}>›</Text></> : <><Badge color={color}>{labelStatus(volunteer).toUpperCase()}</Badge><Text style={s.rosterHours}>{elapsed(volunteer, now)}</Text></>}
   </Pressable>;
 }
 
@@ -475,7 +467,7 @@ const s = StyleSheet.create({
   shiftCard: { borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, borderLeftWidth: 4, borderLeftColor: C.lime, padding: 16, marginBottom: 20 }, shiftTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 }, shiftTopPhone: { flexWrap: 'wrap', alignItems: 'flex-start' }, timer: { color: C.lime, fontSize: 34, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: 0.5, marginTop: 4 }, station: { alignItems: 'flex-end', justifyContent: 'center' }, stationPhone: { alignItems: 'flex-start', marginTop: 4 }, stationLabel: { color: C.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1 }, stationName: { color: C.white, fontSize: 15, fontWeight: '900', marginTop: 5, textAlign: 'right' }, stationNamePhone: { textAlign: 'left' }, shiftBottom: { borderTopWidth: 1, borderTopColor: C.line, marginTop: 13, paddingTop: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, shiftBottomPhone: { flexDirection: 'column', alignItems: 'stretch' }, name: { color: C.white, fontSize: 13, fontWeight: '800', marginTop: 3 },
   action: { minHeight: 42, backgroundColor: C.lime, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, paddingVertical: 11, flex: 1 }, actionFullWidth: { flex: 0, alignSelf: 'stretch', minHeight: 44 }, actionCompact: { flex: 0, minWidth: 148, minHeight: 40, paddingHorizontal: 13, paddingVertical: 8 }, actionSecondary: { backgroundColor: C.panel, borderWidth: 1, borderColor: C.line }, actionAccent: { borderColor: C.lime }, actionText: { color: C.bg, fontSize: 10, fontWeight: '900', letterSpacing: 0.6, textAlign: 'center' }, actionTextSecondary: { color: C.white }, actionTextAccent: { color: C.lime }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] }, actionsRow: { flexDirection: 'row', gap: 9, marginTop: 12 }, actionHint: { color: C.muted, fontSize: 10, lineHeight: 15 },
   loadingCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, marginBottom: 14 }, cardTitle: { color: C.white, fontSize: 12, fontWeight: '900', letterSpacing: 0.7 }, errorCard: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: `${C.red}88`, backgroundColor: `${C.red}1A`, marginBottom: 14 }, errorText: { color: '#FCA5A5', fontSize: 12, lineHeight: 18 },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8 }, kpiGridWide: { flexWrap: 'nowrap' }, kpiGridMobile: { flexDirection: 'column' }, kpiStrip: { gap: 9, paddingBottom: 4 }, kpi: { flexGrow: 1, flexBasis: '46%', minWidth: 0, minHeight: 116, justifyContent: 'space-between', padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#3F4B5A', backgroundColor: '#1A2029' }, kpiWide: { flexBasis: '23%', minHeight: 90, padding: 13 }, kpiMobile: { flexGrow: 0, flexBasis: 'auto', width: 132, minHeight: 106, padding: 12 }, kpiValue: { fontSize: 34, lineHeight: 40, fontWeight: '900', fontVariant: ['tabular-nums'] }, kpiLabel: { color: C.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.8, marginTop: 5 }, stationSmall: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8 }, kpiGridWide: { flexWrap: 'nowrap' }, kpiGridMobile: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, kpi: { flexGrow: 1, flexBasis: '46%', minWidth: 0, minHeight: 116, justifyContent: 'space-between', padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#3F4B5A', backgroundColor: '#1A2029' }, kpiWide: { flexBasis: '23%', minHeight: 90, padding: 13 }, kpiMobile: { flexGrow: 1, flexBasis: '46%', minWidth: 0, minHeight: 100, padding: 12 }, kpiValue: { fontSize: 34, lineHeight: 40, fontWeight: '900', fontVariant: ['tabular-nums'] }, kpiLabel: { color: C.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.8, marginTop: 5 }, stationSmall: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   taskCard: { borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel, paddingHorizontal: 13, marginBottom: 16 }, taskRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: 1, borderBottomColor: C.line }, checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: C.slate, alignItems: 'center', justifyContent: 'center' }, checkboxOn: { backgroundColor: C.lime, borderColor: C.lime }, check: { color: C.bg, fontSize: 14, fontWeight: '900' }, taskText: { color: C.white, fontSize: 12, flex: 1 }, taskDone: { color: C.muted, textDecorationLine: 'line-through' },
   incidentForm: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel }, fieldLabel: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9, marginTop: 4 }, incidentTypes: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, incidentType: { paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, incidentTypeSelected: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, incidentTypeText: { color: C.muted, fontSize: 10, fontWeight: '700' }, incidentTypeTextSelected: { color: C.lime }, incidentInput: { minHeight: 44, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: C.white, backgroundColor: C.bg, fontSize: 12 }, incidentDescription: { minHeight: 100 },
   coveragePanel: { paddingHorizontal: 15, paddingVertical: 5, borderWidth: 1, borderColor: '#3F4B5A', borderRadius: 15, backgroundColor: '#1A2029' }, zoneStrip: { gap: 8, paddingBottom: 4 }, zoneMobileCard: { width: 126, minHeight: 78, padding: 10, justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: C.line, borderRadius: 11, backgroundColor: C.panel }, zoneMobileName: { color: C.white, fontSize: 11, fontWeight: '800' }, zoneMobileCount: { color: C.muted, fontSize: 9 }, zoneMobileTrack: { height: 6, overflow: 'hidden', borderRadius: 99, backgroundColor: '#303945' }, zoneMobilePercent: { alignSelf: 'flex-end', color: C.lime, fontSize: 9, fontWeight: '800' }, zoneRow: { minHeight: 49, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: '#303945' }, zoneName: { width: 132, color: C.white, fontSize: 12, fontWeight: '700' }, zoneNameCompact: { width: 94 }, track: { flex: 1, height: 8, overflow: 'hidden', borderRadius: 99, backgroundColor: '#303945' }, fill: { height: '100%', borderRadius: 99, backgroundColor: C.lime }, zoneRatio: { width: 54, color: C.lime, fontSize: 13, fontWeight: '800', textAlign: 'right', fontVariant: ['tabular-nums'] },

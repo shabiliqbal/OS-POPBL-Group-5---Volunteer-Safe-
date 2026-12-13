@@ -24,7 +24,7 @@ ProfileCheck -- Yes --\> ProfileScreen\[Profile Check-In Screen\\nDefault: ON\_S
 
 ProfileScreen --\> AssignStation\[Select Workstation\\nMain Stage, Registration, Aid Station,\\nStarting Point, Information Desk\]
 
-AssignStation --\> SetAvail\[Set Availability Status\\nHelping / Busy / No Task\]
+AssignStation --\> SetAvail\[Set Availability\\nHelping / On Break / Off Shift\]
 
 SetAvail --\> LiveOps\[Open Live Ops Dashboard\\nsrc/app/dashboard.tsx\]
 

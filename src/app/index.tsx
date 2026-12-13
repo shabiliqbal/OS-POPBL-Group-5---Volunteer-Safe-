@@ -23,10 +23,12 @@ import {
 } from '../lib/volunteer-profile';
 
 // Volunteer availability options with matching accent and background tint colors
-const statusOptions: { value: VolunteerStatus; detail: string; color: string; tint: string }[] = [
-  { value: 'Busy', detail: 'I’m tied up right now', color: OutdoorPalette.orange, tint: '#3D2D12' },
-  { value: 'Helping', detail: 'I’m ready to help', color: OutdoorPalette.emerald, tint: '#2A3C14' },
-  { value: 'No Task', detail: 'I’m between tasks', color: OutdoorPalette.secondaryText, tint: OutdoorPalette.shiftOffSurface },
+// The three availability cards match on phone and desktop; break and off-shift
+// choices use the existing shift lifecycle so timers and station rules stay in sync.
+const statusOptions: { label: string; value?: VolunteerStatus; shiftStatus?: ShiftStatus; detail: string; color: string; tint: string }[] = [
+  { label: 'Helping', value: 'Helping', detail: 'Ready and available for assignments', color: OutdoorPalette.emerald, tint: '#2A3C14' },
+  { label: 'On Break', shiftStatus: 'ON_BREAK', detail: 'Taking a quick rest', color: OutdoorPalette.amber, tint: '#3D2D12' },
+  { label: 'Off Shift', shiftStatus: 'OFF_SHIFT', detail: 'Shift ended / not active', color: OutdoorPalette.secondaryText, tint: OutdoorPalette.shiftOffSurface },
 ];
 
 // Translate Firebase Auth and database error codes into clear user-facing messages
@@ -61,7 +63,7 @@ export default function VolunteerScreen() {
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [savingWorkstation, setSavingWorkstation] = useState(false);
   const [savingShift, setSavingShift] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [savingStatus, setSavingStatus] = useState<VolunteerStatus | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -94,7 +96,7 @@ export default function VolunteerScreen() {
 
   // Create a new account or sign in with email and password
   async function submitAccount() {
-    setBusy(true);
+    setIsSubmitting(true);
     setMessage(null);
     try {
       if (!email.trim() || !password) throw new Error('Enter your email and password.');
@@ -103,7 +105,7 @@ export default function VolunteerScreen() {
     } catch (error) {
       setMessage(friendlyAuthError(error));
     } finally {
-      setBusy(false);
+      setIsSubmitting(false);
     }
   }
 
@@ -115,14 +117,14 @@ export default function VolunteerScreen() {
       setMessage('Enter your name to continue.');
       return;
     }
-    setBusy(true);
+    setIsSubmitting(true);
     setMessage(null);
     try {
       setProfile(await saveVolunteerProfile(user.uid, cleanName, newAvatarId, 'none'));
     } catch (error) {
       setMessage(friendlyAuthError(error));
     } finally {
-      setBusy(false);
+      setIsSubmitting(false);
     }
   }
 
@@ -266,7 +268,7 @@ export default function VolunteerScreen() {
 
   // Sign out of Firebase Auth and reset local UI state
   async function handleSignOut() {
-    setBusy(true);
+    setIsSubmitting(true);
     setMessage(null);
     try {
       await signOut(auth);
@@ -275,7 +277,7 @@ export default function VolunteerScreen() {
     } catch (error) {
       setMessage(friendlyAuthError(error));
     } finally {
-      setBusy(false);
+      setIsSubmitting(false);
     }
   }
 
@@ -342,9 +344,9 @@ export default function VolunteerScreen() {
               style={styles.input}
             />
 
-            <Pressable disabled={busy} onPress={submitAccount} style={styles.primaryButton}>
+            <Pressable disabled={isSubmitting} onPress={submitAccount} style={styles.primaryButton}>
               <Text style={styles.primaryButtonText}>
-                {busy ? 'Please wait…' : creatingAccount ? 'Create Account' : 'Sign In'}
+                {isSubmitting ? 'Please wait…' : creatingAccount ? 'Create Account' : 'Sign In'}
               </Text>
             </Pressable>
           </View>
@@ -360,10 +362,10 @@ export default function VolunteerScreen() {
               style={styles.input}
             />
             <AvatarPicker selected={newAvatarId} onSelect={setNewAvatarId} />
-            <Pressable disabled={busy} onPress={submitProfile} style={styles.primaryButton}>
-              <Text style={styles.primaryButtonText}>{busy ? 'Saving…' : 'Start Shift'}</Text>
+            <Pressable disabled={isSubmitting} onPress={submitProfile} style={styles.primaryButton}>
+              <Text style={styles.primaryButtonText}>{isSubmitting ? 'Saving…' : 'Start Shift'}</Text>
             </Pressable>
-            <Pressable disabled={busy} onPress={handleSignOut} style={styles.secondaryButton}>
+            <Pressable disabled={isSubmitting} onPress={handleSignOut} style={styles.secondaryButton}>
               <Text style={styles.secondaryButtonText}>Sign Out</Text>
             </Pressable>
           </View>
@@ -401,13 +403,15 @@ export default function VolunteerScreen() {
               <Text style={styles.sectionTitle}>Task Availability</Text>
               <View style={[styles.optionList, desktopLayout && styles.optionListDesktop]}>
                 {statusOptions.map((option) => {
-                  const selected = profile.status === option.value;
-                  const disabled = !canUpdateTask || savingStatus !== null || savingShift;
+                  const selected = option.shiftStatus ? profile.shiftStatus === option.shiftStatus : profile.status === option.value;
+                  const disabled = option.shiftStatus
+                    ? savingShift || profile.shiftStatus === option.shiftStatus || (option.shiftStatus === 'ON_BREAK' && profile.shiftStatus !== 'ON_SHIFT')
+                    : !canUpdateTask || savingStatus !== null || savingShift;
                   return (
                     <Pressable
-                      key={option.value}
+                      key={option.label}
                       disabled={disabled}
-                      onPress={() => updateStatus(option.value)}
+                      onPress={() => option.shiftStatus ? void updateShiftState(option.shiftStatus) : option.value ? void updateStatus(option.value) : undefined}
                       style={[
                         styles.optionCard,
                         desktopLayout && styles.optionCardDesktop,
@@ -415,14 +419,14 @@ export default function VolunteerScreen() {
                         !canUpdateTask && styles.disabledCard,
                       ]}
                     >
-                      <Text style={[styles.optionTitle, { color: option.color }]}>{option.value}</Text>
+                      <Text style={[styles.optionTitle, { color: option.color }]}>{option.label}</Text>
                       <Text style={styles.optionDetail}>{option.detail}</Text>
                     </Pressable>
                   );
                 })}
               </View>
-              {!canUpdateTask ? (
-                <Text style={styles.helperText}>Switch status to ON SHIFT to update task availability.</Text>
+              {!canUpdateTask && profile.shiftStatus === 'OFF_SHIFT' ? (
+                <Text style={styles.helperText}>Use the shift control above to clock in before choosing Helping.</Text>
               ) : null}
             </View>
 
@@ -450,7 +454,7 @@ export default function VolunteerScreen() {
               </View>
             </View>
 
-            <Pressable disabled={busy} onPress={handleSignOut} style={styles.secondaryButton}>
+            <Pressable disabled={isSubmitting} onPress={handleSignOut} style={styles.secondaryButton}>
               <Text style={styles.secondaryButtonText}>Sign Out</Text>
             </Pressable>
           </>
