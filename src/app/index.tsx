@@ -400,7 +400,7 @@ export default function VolunteerScreen() {
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Task Availability</Text>
+              <Text style={styles.sectionTitle}>Availability &amp; Shift Status</Text>
               <View style={[styles.optionList, desktopLayout && styles.optionListDesktop]}>
                 {statusOptions.map((option) => {
                   const selected = option.shiftStatus ? profile.shiftStatus === option.shiftStatus : profile.status === option.value;
@@ -416,7 +416,7 @@ export default function VolunteerScreen() {
                         styles.optionCard,
                         desktopLayout && styles.optionCardDesktop,
                         selected && { borderColor: option.color, backgroundColor: option.tint },
-                        !canUpdateTask && styles.disabledCard,
+                        disabled && styles.disabledCard,
                       ]}
                     >
                       <Text style={[styles.optionTitle, { color: option.color }]}>{option.label}</Text>
