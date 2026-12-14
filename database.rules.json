@@ -11,7 +11,7 @@
         "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
         "status": {
           ".write": "auth != null && (auth.uid === $uid || root.child('volunteers').child(auth.uid).child('role').val() === 'manager' || root.child('volunteers').child(auth.uid).child('role').val() === 'supervisor')",
-          ".validate": "(newData.val() === 'Helping' || newData.val() === 'No Task') && ((!newData.parent().child('shiftStatus').exists() && (newData.parent().child('onShift').val() !== false || newData.val() === 'No Task')) || (newData.parent().child('shiftStatus').val() === 'ON_SHIFT' && newData.parent().child('onShift').val() === true) || ((newData.parent().child('shiftStatus').val() === 'ON_BREAK' || newData.parent().child('shiftStatus').val() === 'OFF_SHIFT') && newData.val() === 'No Task'))"
+          ".validate": "(newData.val() === 'Helping' || newData.val() === 'Standby') && ((!newData.parent().child('shiftStatus').exists() && (newData.parent().child('onShift').val() !== false || newData.val() === 'Standby')) || (newData.parent().child('shiftStatus').val() === 'ON_SHIFT' && newData.parent().child('onShift').val() === true) || ((newData.parent().child('shiftStatus').val() === 'ON_BREAK' || newData.parent().child('shiftStatus').val() === 'OFF_SHIFT') && newData.val() === 'Standby'))"
         },
         "onShift": {
           ".write": "auth != null && (auth.uid === $uid || root.child('volunteers').child(auth.uid).child('role').val() === 'manager' || root.child('volunteers').child(auth.uid).child('role').val() === 'supervisor')",

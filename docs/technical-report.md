@@ -70,7 +70,7 @@ VolunteerSafe applies IPC principles across both local runtime layers and distri
 
 \## 5. Key Functional Modules \& Realtime Database Schema
 
-1. \*\*\`volunteers/{uid}\` Node:\*\* Stores \`uid\`, \`role\` (\`volunteer\` \| \`supervisor\` \| \`manager\`), \`name\`, \`shiftStatus\` (\`ON\_SHIFT\` \| \`ON\_BREAK\` \| \`OFF\_SHIFT\`), task availability (\`Helping\` or the internal standby value \`No Task\`), \`workstation\` (\`Main Stage\`, \`Registration\`, \`Aid Station\`, \`Starting Point\`, \`Information Desk\`, \`Unassigned\`), and shift timing fields (\`shiftStartedAt\`, \`shiftWorkedMs\`, \`workPeriodStartedAt\`).
+1. \*\*\`volunteers/{uid}\` Node:\*\* Stores \`uid\`, \`role\` (\`volunteer\` \| \`supervisor\` \| \`manager\`), \`name\`, \`shiftStatus\` (\`ON\_SHIFT\` \| \`ON\_BREAK\` \| \`OFF\_SHIFT\`), task availability (\`Helping\` or the internal standby value \`Standby\`), \`workstation\` (\`Main Stage\`, \`Registration\`, \`Aid Station\`, \`Starting Point\`, \`Information Desk\`, \`Unassigned\`), and shift timing fields (\`shiftStartedAt\`, \`shiftWorkedMs\`, \`workPeriodStartedAt\`). Legacy or unrecognized string statuses normalize to \`Standby\` when read.
 2. \*\*\`stats\` Node:\*\* Aggregates live team metrics (\`totalCount\`, \`onShiftCount\`, \`onBreakCount\`, \`helpingVolunteersCount\`) computed from active volunteer records and shared with the volunteer Team Pulse view.
 3. \*\*\`incidents\` Node:\*\* Stores incident reports (\`reporterUid\`, \`reporterName\`, \`type\`, \`location\`, \`description\`, \`status\`: \`'OPEN'\` \| \`'ACKNOWLEDGED'\`, \`createdAt\`, \`acknowledgedBy\`) pushed by volunteers and acknowledged in real time by supervisors.
 
@@ -82,4 +82,4 @@ Key bugs identified and resolved during development:
 
 - \*\*WebSocket Listener Cleanup on Auth Transitions:\*\* Prevented stale listener leaks when signing out or switching accounts by returning unsubscribe callbacks (\`return () =\> { active = false; unsub(); }\`) inside \`useEffect\` hooks watching \`onAuthStateChanged\` and \`onValue\`.
 - \*\*Shift Timer Drift Across Breaks:\*\* Fixed inaccurate shift duration calculations when volunteers toggled between \`ON\_SHIFT\` and \`ON\_BREAK\` by separating \`shiftStartedAt\` (overall shift start) from \`workPeriodStartedAt\` (active work segment start) and accumulating completed work intervals in \`shiftWorkedMs\`.
-- \*\*Automatic Station Release on Clock-Out:\*\* Enforced automatic reset of \`workstation\` to \`'Unassigned'\` and \`status\` to \`'No Task'\` whenever \`shiftStatus\` transitions to \`'OFF\_SHIFT'\` (both via volunteer clock-out and supervisor override).
+- \*\*Automatic Station Release on Clock-Out:\*\* Enforced automatic reset of \`workstation\` to \`'Unassigned'\` and \`status\` to \`'Standby'\` whenever \`shiftStatus\` transitions to \`'OFF\_SHIFT'\` (both via volunteer clock-out and supervisor override).

@@ -4,8 +4,8 @@ import { onValue, ref, serverTimestamp, set, type Unsubscribe } from 'firebase/d
 import { database } from '../../firebaseConfig';
 import { type AccessoryId, type AvatarId, getAccessoryOption, getAvatarOption } from '../components/volunteer-avatar';
 
-// Task availability saved to Firebase; shift state is tracked separately below.
-export type VolunteerStatus = 'Helping' | 'No Task';
+// Task availability saved to Firebase; shift lifecycle states stay in ShiftStatus.
+export type VolunteerStatus = 'Helping' | 'Standby';
 
 // Shift lifecycle states for tracking active work, breaks, and off-shift status
 export type ShiftStatus = 'ON_SHIFT' | 'ON_BREAK' | 'OFF_SHIFT';
@@ -57,7 +57,7 @@ export function watchVolunteerProfile(
     const value = snapshot.val();
     // Keep older records readable while normalizing retired or unknown task states to standby.
     if (value && value.uid === uid && typeof value.name === 'string' && typeof value.status === 'string') {
-      const status: VolunteerStatus = value.status === 'Helping' ? 'Helping' : 'No Task';
+      const status: VolunteerStatus = value.status === 'Helping' ? 'Helping' : 'Standby';
       // Derive shiftStatus from explicit shiftStatus or fall back to legacy `onShift` boolean
       const shiftStatus: ShiftStatus = value.shiftStatus === 'ON_SHIFT' || value.shiftStatus === 'ON_BREAK' || value.shiftStatus === 'OFF_SHIFT'
         ? value.shiftStatus
@@ -80,12 +80,12 @@ export function watchVolunteerProfile(
 }
 
 /**
- * Creates and persists an initial `'volunteer'` profile starting `'ON_SHIFT'` with `'No Task'`
+ * Creates and persists an initial `'volunteer'` profile starting `'ON_SHIFT'` in `'Standby'`
  * and an `'Unassigned'` workstation, then returns the created profile.
  */
 export async function saveVolunteerProfile(uid: string, name: string, avatarId: AvatarId, accessoryId: AccessoryId): Promise<VolunteerProfile> {
   const shiftStartedAt = getNowTimestamp();
-  const profile: VolunteerProfile = { uid, role: 'volunteer', name, status: 'No Task', onShift: true, shiftStatus: 'ON_SHIFT', shiftStartedAt, shiftWorkedMs: 0, workPeriodStartedAt: shiftStartedAt, avatarId, accessoryId, workstation: 'Unassigned' };
+  const profile: VolunteerProfile = { uid, role: 'volunteer', name, status: 'Standby', onShift: true, shiftStatus: 'ON_SHIFT', shiftStartedAt, shiftWorkedMs: 0, workPeriodStartedAt: shiftStartedAt, avatarId, accessoryId, workstation: 'Unassigned' };
   await set(ref(database, `volunteers/${uid}`), {
     uid,
     role: profile.role,

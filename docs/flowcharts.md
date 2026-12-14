@@ -40,7 +40,7 @@ ActiveDuty -- "Report Incident" --\> IncidentForm\[Select Type, Location \& Desc
 
 IncidentForm --\> ActiveDuty
 
-ActiveDuty -- "Clock Out" --\> OffShift\[Set shiftStatus = OFF\_SHIFT\\nReset workstation = Unassigned \& status = No Task\]
+ActiveDuty -- "Clock Out" --\> OffShift\[Set shiftStatus = OFF\_SHIFT\\nReset workstation = Unassigned \& status = Standby\]
 
 OffShift --\> End(\[Shift Completed\])
 

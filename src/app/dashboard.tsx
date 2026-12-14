@@ -7,14 +7,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { auth, database } from '../../firebaseConfig';
 import { VolunteerAvatar } from '../components/volunteer-avatar';
+import { generateDemoRunners } from '../lib/demo-runners';
 import { getNowTimestamp, WORKSTATIONS, type ShiftStatus, type VolunteerStatus, type Workstation } from '../lib/volunteer-profile';
 
-// Volunteer record shape stored in Firebase Realtime Database (optional fields support partial records)
+// Firebase roster fields plus explicitly marked, local-only demo runner metadata.
 type Volunteer = {
   uid?: string; role?: 'volunteer' | 'manager' | 'supervisor'; name?: string; status?: VolunteerStatus;
   onShift?: boolean; shiftStatus?: ShiftStatus; shiftStartedAt?: number | null; shiftWorkedMs?: number;
   workPeriodStartedAt?: number | null; updatedAt?: number; avatarId?: string; workstation?: string;
   skill?: string; phone?: string; emergencyContact?: string; certifications?: string[]; shiftHistory?: string[];
+  bibNumber?: string; checkpoint?: string; demoAvailability?: 'Helping' | 'On Break' | 'Off Shift' | 'Standby'; isDemo?: boolean; lastUpdated?: string;
 };
 
 // Aggregate counts displayed in KPI summary cards
@@ -106,6 +108,8 @@ export default function DashboardScreen() {
   // Live roster, stats, and search/filter controls
   const [roster, setRoster] = useState<Record<string, Volunteer>>({});
   const [stats, setStats] = useState<Stats | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoCount, setDemoCount] = useState(250);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('All');
   const [selected, setSelected] = useState<Volunteer | null>(null);
@@ -127,7 +131,7 @@ export default function DashboardScreen() {
 
   // Track Firebase Auth sign-in state and reset local dashboard state on change
   useEffect(() => onAuthStateChanged(auth, (user) => {
-    setUserId(user?.uid ?? null); setOwn(null); setRoster({}); setStats(null); setOwnRole(undefined); setLoading(!!user); setError('');
+    setUserId(user?.uid ?? null); setOwn(null); setRoster({}); setStats(null); setOwnRole(undefined); setDemoMode(false); setLoading(!!user); setError('');
     if (!user) setOwnRole(undefined);
   }), []);
 
@@ -196,13 +200,23 @@ export default function DashboardScreen() {
 
   // Filter roster entries to records whose `uid` matches their database key
   const liveRoster = useMemo(() => Object.entries(roster).filter(([id, v]) => v?.uid === id), [roster]);
-  const baseRoster = liveRoster;
-  const counts = stats ?? ZERO;
+  // Generate fixtures only while the supervisor enables Demo Mode. They never enter `roster` or Firebase.
+  const demoEntries = useMemo(() => demoMode
+    ? generateDemoRunners(demoCount).map((runner) => [runner.uid, runner as Volunteer] as [string, Volunteer])
+    : [], [demoMode, demoCount]);
+  const baseRoster = useMemo(() => demoMode ? [...liveRoster, ...demoEntries] : liveRoster, [demoMode, liveRoster, demoEntries]);
+  const demoCounts = useMemo<Stats>(() => ({
+    totalCount: baseRoster.length,
+    onShiftCount: baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT').length,
+    onBreakCount: baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_BREAK').length,
+    helpingVolunteersCount: baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.status === 'Helping').length,
+  }), [baseRoster]);
+  const counts = demoMode ? demoCounts : stats ?? ZERO;
 
   // Apply search query and shift filter to the roster
   const shownRoster = baseRoster.filter(([, v]) => {
     const q = search.trim().toLocaleLowerCase();
-    const found = !q || `${v.name ?? ''} ${v.workstation ?? ''} ${v.skill ?? ''}`.toLocaleLowerCase().includes(q);
+    const found = !q || `${v.name ?? ''} ${v.workstation ?? ''} ${v.skill ?? ''} ${v.bibNumber ?? ''} ${v.checkpoint ?? ''}`.toLocaleLowerCase().includes(q);
     const state = shiftStatus(v);
     const statusMatches = filter === 'All'
       || (filter === 'On Shift' && state === 'ON_SHIFT')
@@ -233,6 +247,18 @@ export default function DashboardScreen() {
     }
   }
 
+  // Turning Demo Mode off clears demo-only interactions before returning to live data.
+  function toggleDemoMode() {
+    if (demoMode) {
+      setDemoMode(false);
+      setSearch('');
+      setFilter('All');
+      setSelected((current) => current?.isDemo ? null : current);
+      return;
+    }
+    setDemoMode(true);
+  }
+
   // Station-specific checklist tasks for volunteers
   const stationTasks: Record<string, string[]> = {
     'Main Stage': ['Check radio and event schedule', 'Keep entry lanes clear', 'Report crowd changes'],
@@ -256,7 +282,7 @@ export default function DashboardScreen() {
       shiftStatus: next, shiftStartedAt, shiftWorkedMs,
       workPeriodStartedAt: next === 'ON_SHIFT' ? current === 'ON_SHIFT' ? own.workPeriodStartedAt ?? now : now : null,
       onShift: next !== 'OFF_SHIFT',
-      ...((next === 'OFF_SHIFT' || next === 'ON_BREAK') ? { status: 'No Task' as const } : {}),
+      ...((next === 'OFF_SHIFT' || next === 'ON_BREAK') ? { status: 'Standby' as const } : {}),
       ...(next === 'OFF_SHIFT' ? { workstation: 'Unassigned' } : {}), updatedAt: serverTimestamp(),
     };
     setSavingShift(true); setError('');
@@ -298,6 +324,8 @@ export default function DashboardScreen() {
   // Cycle a selected volunteer's workstation or override their shift status as a supervisor
   async function performSupervisorAction(action: 'reassign' | 'overrideShift') {
     if (!selected?.uid || !isSupervisor || savingAction) return;
+    // Demo records are strictly view-only and cannot reach the Firebase update below.
+    if (selected.isDemo) { setNotice('Demo runners are local preview data and cannot be edited.'); return; }
     const currentStatus = shiftStatus(selected);
     const nextStation = WORKSTATIONS[(Math.max(0, WORKSTATIONS.indexOf((selected.workstation as Workstation) ?? 'Unassigned')) + 1) % WORKSTATIONS.length];
     const nextStatus: ShiftStatus = currentStatus === 'ON_SHIFT' ? 'ON_BREAK' : currentStatus === 'ON_BREAK' ? 'OFF_SHIFT' : 'ON_SHIFT';
@@ -318,7 +346,7 @@ export default function DashboardScreen() {
         shiftStartedAt: nextStatus === 'OFF_SHIFT' ? null : startingNewShift ? now : selected.shiftStartedAt ?? now,
         shiftWorkedMs: startingNewShift ? 0 : workedMs,
         workPeriodStartedAt: nextStatus === 'ON_SHIFT' ? now : null,
-        status: 'No Task' as const,
+        status: 'Standby' as const,
         ...(nextStatus === 'OFF_SHIFT' ? { workstation: 'Unassigned' } : {}),
         updatedAt: serverTimestamp(),
       };
@@ -398,6 +426,14 @@ export default function DashboardScreen() {
 
       {/* Supervisor view: team snapshot, zone coverage, live incidents, and filterable roster */}
       {userId && !loading && supervisorView ? <>
+        <View style={s.demoPanel}>
+          <View style={s.demoPanelHeading}><View><Text style={s.sectionTitle}>DEMO MODE</Text><Text style={s.muted}>Generate a local-only runner roster for evaluation.</Text></View><Badge color={demoMode ? C.lime : C.slate}>{demoMode ? 'ON' : 'OFF'}</Badge></View>
+          <View style={s.demoControls}>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: demoMode }} onPress={toggleDemoMode} style={[s.demoToggle, demoMode && s.demoToggleOn]}><Text style={[s.demoToggleText, demoMode && s.demoToggleTextOn]}>{demoMode ? 'TURN DEMO OFF' : 'TURN DEMO ON'}</Text></Pressable>
+            <View style={s.demoPresets}>{([100, 250, 500] as const).map((count) => <Pressable key={count} accessibilityRole="button" accessibilityState={{ selected: demoCount === count }} onPress={() => { setDemoCount(count); setSelected((current) => current?.isDemo ? null : current); }} style={[s.demoPreset, demoCount === count && s.demoPresetSelected]}><Text style={[s.demoPresetText, demoCount === count && s.demoPresetTextSelected]}>{count} RUNNERS</Text></Pressable>)}</View>
+          </View>
+          {demoMode ? <Text style={s.demoNote}>Showing {demoCount} generated runners alongside {liveRoster.length} live volunteers. Turning Demo Mode off restores the live roster.</Text> : null}
+        </View>
         <View style={s.sectionHead}><Text style={s.sectionTitle}>TEAM SNAPSHOT</Text></View>
         {width < 560 ? <View style={[s.kpiGrid, s.kpiGridMobile]}>{[
           ['TOTAL VOLUNTEERS', counts.totalCount], ['ON SHIFT', counts.onShiftCount], ['ACTIVELY HELPING', counts.helpingVolunteersCount], ['ON BREAK', counts.onBreakCount],
@@ -430,8 +466,8 @@ export default function DashboardScreen() {
         <View style={s.modalTop}><View style={s.modalHandle} /><Pressable accessibilityRole="button" onPress={() => setSelected(null)}><Text style={s.close}>CLOSE ×</Text></Pressable></View>
         {selected ? <>
           <View style={s.detailTitleRow}><VolunteerAvatar avatarId={selected.avatarId} size={56} /><View><Text style={s.kicker}>VOLUNTEER PROFILE</Text><Text style={s.modalName}>{selected.name ?? 'Volunteer'}</Text></View></View><View style={s.modalBadges}><Badge color={C.slate}>VOLUNTEER</Badge><Badge color={statusColor(selected)}>{labelStatus(selected).toUpperCase()}</Badge></View>
-          <View style={s.detailGrid}><Detail label="STATION" value={shiftStatus(selected) === 'OFF_SHIFT' ? 'Off-site' : selected.workstation ?? 'Unassigned'} /><Detail label="SHIFT HOURS" value={`${elapsed(selected, clockNow)} elapsed`} /><Detail label="SKILL / ROLE" value={selected.skill ?? 'Not provided'} /><Detail label="PHONE" value={selected.phone ?? 'Not on file'} /><Detail label="EMERGENCY CONTACT" value={selected.emergencyContact ?? 'Not on file'} /><Detail label="CERTIFICATIONS" value={selected.certifications?.join(', ') ?? 'Not on file'} /><Detail label="SHIFT HISTORY" value={selected.shiftHistory?.join('\n') ?? 'No shift history available'} /></View>
-          {isSupervisor ? <><Text style={s.mutedCaps}>LIVE SUPERVISOR ACTIONS</Text><View style={s.actionsRow}><Action title={savingAction ? 'UPDATING…' : 'REASSIGN STATION'} secondary disabled={savingAction || shiftStatus(selected) === 'OFF_SHIFT'} onPress={() => void performSupervisorAction('reassign')} /><Action title={savingAction ? 'UPDATING…' : 'OVERRIDE STATUS'} secondary disabled={savingAction} onPress={() => void performSupervisorAction('overrideShift')} /></View><Text style={s.actionHint}>Supervisor access is enforced by Realtime Database rules.</Text></> : <Text style={s.previewText}>Supervisor permission is required to manage a live volunteer record.</Text>}
+          <View style={s.detailGrid}>{selected.isDemo ? <><Detail label="BIB NUMBER" value={selected.bibNumber ?? 'Demo runner'} /><Detail label="CHECKPOINT" value={selected.checkpoint ?? 'Demo checkpoint'} /></> : null}<Detail label="STATION" value={shiftStatus(selected) === 'OFF_SHIFT' ? 'Off-site' : selected.workstation ?? 'Unassigned'} /><Detail label="SHIFT HOURS" value={`${elapsed(selected, clockNow)} elapsed`} /><Detail label="SKILL / ROLE" value={selected.skill ?? 'Not provided'} /><Detail label="PHONE" value={selected.isDemo ? 'Demo data' : selected.phone ?? 'Not on file'} /><Detail label="EMERGENCY CONTACT" value={selected.isDemo ? 'Demo data' : selected.emergencyContact ?? 'Not on file'} /><Detail label="CERTIFICATIONS" value={selected.certifications?.join(', ') ?? 'Not on file'} /><Detail label="SHIFT HISTORY" value={selected.shiftHistory?.join('\n') ?? 'No shift history available'} /></View>
+          {selected.isDemo ? <View style={s.demoReadOnly}><Text style={s.demoReadOnlyTitle}>DEMO RUNNER · LOCAL ONLY</Text><Text style={s.actionHint}>This generated record is not saved to Firebase and cannot be edited.</Text></View> : isSupervisor ? <><Text style={s.mutedCaps}>LIVE SUPERVISOR ACTIONS</Text><View style={s.actionsRow}><Action title={savingAction ? 'UPDATING…' : 'REASSIGN STATION'} secondary disabled={savingAction || shiftStatus(selected) === 'OFF_SHIFT'} onPress={() => void performSupervisorAction('reassign')} /><Action title={savingAction ? 'UPDATING…' : 'OVERRIDE STATUS'} secondary disabled={savingAction} onPress={() => void performSupervisorAction('overrideShift')} /></View><Text style={s.actionHint}>Supervisor access is enforced by Realtime Database rules.</Text></> : <Text style={s.previewText}>Supervisor permission is required to manage a live volunteer record.</Text>}
         </> : null}
       </ScrollView></View>
     </Modal>
@@ -448,7 +484,7 @@ function RosterRow({ volunteer, now, wide = false, onPress }: { volunteer: Volun
   const state = shiftStatus(volunteer);
   const color = statusColor(volunteer);
   return <Pressable accessibilityRole="button" accessibilityLabel={`View ${volunteer.name ?? 'volunteer'} details`} onPress={onPress} style={({ pressed }) => [s.rosterCard, wide && s.rosterCardWide, pressed && s.pressed]}>
-    <View style={[s.rosterPerson, wide && s.colPerson]}><VolunteerAvatar avatarId={volunteer.avatarId} size={wide ? 40 : 34} /><View style={s.rosterIdentity}><Text numberOfLines={1} style={s.volunteerName}>{volunteer.name ?? 'Volunteer'}</Text><Text numberOfLines={1} style={s.rosterStation}>{volunteer.skill ?? volunteer.workstation ?? 'Volunteer'}</Text></View></View>
+    <View style={[s.rosterPerson, wide && s.colPerson]}><VolunteerAvatar avatarId={volunteer.avatarId} size={wide ? 40 : 34} /><View style={s.rosterIdentity}><Text numberOfLines={1} style={s.volunteerName}>{volunteer.name ?? 'Volunteer'}</Text><Text numberOfLines={1} style={s.rosterStation}>{volunteer.isDemo ? `DEMO · BIB ${volunteer.bibNumber ?? '—'} · ` : ''}{volunteer.skill ?? volunteer.workstation ?? 'Volunteer'}</Text></View></View>
     {wide ? <><View style={s.colStatus}><Badge color={color}>{labelStatus(volunteer).toUpperCase()}</Badge></View><Text numberOfLines={1} style={[s.rosterValue, s.colStation]}>{state === 'OFF_SHIFT' ? 'Off-site' : volunteer.workstation ?? 'Unassigned'}</Text><Text style={[s.rosterValue, s.colShift]}>{state === 'ON_SHIFT' ? 'On Shift' : state === 'ON_BREAK' ? 'On Break' : 'Off Shift'}</Text><View style={[s.colActivity, s.rosterActivity]}><Text style={s.rosterHours}>{elapsed(volunteer, now)}</Text><Text numberOfLines={1} style={s.rosterStation}>{volunteer.status === 'Helping' ? 'Available to help' : state === 'ON_BREAK' ? 'Resting' : 'Standby'}</Text></View><View style={[s.colTime, s.rosterActivity]}><Text style={s.rosterHours}>{currentShiftTimer(volunteer, now)}</Text><View style={s.timeTrack}><View style={s.timeFill} /></View></View><Text style={[s.rosterValue, s.colAction]}>›</Text></> : <><Badge color={color}>{labelStatus(volunteer).toUpperCase()}</Badge><Text style={s.rosterHours}>{elapsed(volunteer, now)}</Text></>}
   </Pressable>;
 }
@@ -466,6 +502,7 @@ const s = StyleSheet.create({
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12, marginBottom: 10 }, sectionTitle: { color: C.white, fontSize: 14, fontWeight: '900', letterSpacing: 1.3 }, mutedCaps: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 }, muted: { color: C.muted, fontSize: 12, lineHeight: 18 },
   shiftCard: { borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, borderLeftWidth: 4, borderLeftColor: C.lime, padding: 16, marginBottom: 20 }, shiftTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 }, shiftTopPhone: { flexWrap: 'wrap', alignItems: 'flex-start' }, timer: { color: C.lime, fontSize: 34, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: 0.5, marginTop: 4 }, station: { alignItems: 'flex-end', justifyContent: 'center' }, stationPhone: { alignItems: 'flex-start', marginTop: 4 }, stationLabel: { color: C.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1 }, stationName: { color: C.white, fontSize: 15, fontWeight: '900', marginTop: 5, textAlign: 'right' }, stationNamePhone: { textAlign: 'left' }, shiftBottom: { borderTopWidth: 1, borderTopColor: C.line, marginTop: 13, paddingTop: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, shiftBottomPhone: { flexDirection: 'column', alignItems: 'stretch' }, name: { color: C.white, fontSize: 13, fontWeight: '800', marginTop: 3 },
   action: { minHeight: 42, backgroundColor: C.lime, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, paddingVertical: 11, flex: 1 }, actionFullWidth: { flex: 0, alignSelf: 'stretch', minHeight: 44 }, actionCompact: { flex: 0, minWidth: 148, minHeight: 40, paddingHorizontal: 13, paddingVertical: 8 }, actionSecondary: { backgroundColor: C.panel, borderWidth: 1, borderColor: C.line }, actionAccent: { borderColor: C.lime }, actionText: { color: C.bg, fontSize: 10, fontWeight: '900', letterSpacing: 0.6, textAlign: 'center' }, actionTextSecondary: { color: C.white }, actionTextAccent: { color: C.lime }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] }, actionsRow: { flexDirection: 'row', gap: 9, marginTop: 12 }, actionHint: { color: C.muted, fontSize: 10, lineHeight: 15 },
+  demoPanel: { gap: 12, padding: 14, borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel }, demoPanelHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, demoControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 9 }, demoControlsWide: { flexWrap: 'nowrap' }, demoToggle: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, demoToggleOn: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, demoToggleText: { color: C.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.6 }, demoToggleTextOn: { color: C.lime }, demoPresets: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, demoPreset: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, demoPresetSelected: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, demoPresetText: { color: C.muted, fontSize: 9, fontWeight: '800' }, demoPresetTextSelected: { color: C.lime }, demoNote: { color: C.muted, fontSize: 10, lineHeight: 15 }, demoReadOnly: { gap: 6, marginTop: 4, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: `${C.lime}55`, backgroundColor: `${C.lime}12` }, demoReadOnlyTitle: { color: C.lime, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
   loadingCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, marginBottom: 14 }, cardTitle: { color: C.white, fontSize: 12, fontWeight: '900', letterSpacing: 0.7 }, errorCard: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: `${C.red}88`, backgroundColor: `${C.red}1A`, marginBottom: 14 }, errorText: { color: '#FCA5A5', fontSize: 12, lineHeight: 18 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8 }, kpiGridWide: { flexWrap: 'nowrap' }, kpiGridMobile: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, kpi: { flexGrow: 1, flexBasis: '46%', minWidth: 0, minHeight: 116, justifyContent: 'space-between', padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#3F4B5A', backgroundColor: '#1A2029' }, kpiWide: { flexBasis: '23%', minHeight: 90, padding: 13 }, kpiMobile: { flexGrow: 1, flexBasis: '46%', minWidth: 0, minHeight: 100, padding: 12 }, kpiValue: { fontSize: 34, lineHeight: 40, fontWeight: '900', fontVariant: ['tabular-nums'] }, kpiLabel: { color: C.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.8, marginTop: 5 }, stationSmall: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   taskCard: { borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel, paddingHorizontal: 13, marginBottom: 16 }, taskRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: 1, borderBottomColor: C.line }, checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: C.slate, alignItems: 'center', justifyContent: 'center' }, checkboxOn: { backgroundColor: C.lime, borderColor: C.lime }, check: { color: C.bg, fontSize: 14, fontWeight: '900' }, taskText: { color: C.white, fontSize: 12, flex: 1 }, taskDone: { color: C.muted, textDecorationLine: 'line-through' },

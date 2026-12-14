@@ -179,7 +179,7 @@ export default function VolunteerScreen() {
         : null,
       onShift: nextShiftStatus !== 'OFF_SHIFT',
       ...(nextShiftStatus === 'OFF_SHIFT' || nextShiftStatus === 'ON_BREAK'
-        ? { status: 'No Task' as const }
+        ? { status: 'Standby' as const }
         : {}),
       ...(nextShiftStatus === 'OFF_SHIFT' ? { workstation: 'Unassigned' as const } : {}),
     };
