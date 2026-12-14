@@ -1,87 +1,47 @@
-# System \& User Flowcharts — VolunteerSafe
+# VolunteerSafe — User and Incident Flows
 
-\# System \& User Flowcharts — VolunteerSafe
+## Volunteer check-in and shift lifecycle
 
-\## 1. Volunteer Check-In, Shift Lifecycle \& Incident Reporting Flow
-
-\`\`\`mermaid
-
+```mermaid
 flowchart TD
+  START([Launch VolunteerSafe]) --> AUTH{Signed in?}
+  AUTH -- No --> SIGNIN[Create account or sign in]
+  SIGNIN --> PROFILE
+  AUTH -- Yes --> PROFILE{Volunteer profile exists?}
+  PROFILE -- No --> CREATE[Enter name and choose avatar]
+  CREATE --> DASH[Open dashboard]
+  PROFILE -- Yes --> DASH
+  DASH --> STATION[Choose workstation]
+  STATION --> HELP[Choose Helping or Standby]
+  HELP --> SHIFT{Shift action}
+  SHIFT -- Take break --> BREAK[Set On Break and pause work timer]
+  BREAK -- Resume --> ON[Set On Shift and start active work period]
+  ON --> SHIFT
+  SHIFT -- Clock out --> OFF[Set Off Shift and release workstation]
+  SHIFT -- Report incident --> REPORT[Enter type, location, and description]
+  REPORT --> FIREBASE[(Save real incident to Firebase)]
+  FIREBASE --> DASH
+  OFF --> END([Shift complete])
+```
 
-Start(\[Launch VolunteerSafe\]) --\> AuthCheck{Firebase Auth\\nSigned In?}
+## Supervisor incident and CP2 chaos-test flow
 
-AuthCheck -- No --\> AuthForm\[Create Account or Sign In\\nsrc/app/index.tsx\]
+```mermaid
+flowchart TD
+  SUP[Supervisor dashboard] --> LIVE[Subscribe to real Firebase incident reports]
+  LIVE --> FEED[Merge and sort open alerts before resolved alerts]
+  SUP --> RUN[Run Chaos Scenario]
+  RUN --> ROUTINE[Create two local priority-3 telemetry alerts]
+  ROUTINE --> EMERGENCY[Enqueue local CP2 medical emergency at priority 1]
+  EMERGENCY --> ORDER[Sort open alerts by priority, then newest first]
+  ORDER --> LOG[Log enqueue, preemption, and queue order]
+  ORDER --> FEED
+  FEED --> ACTION{Alert type and status?}
+  ACTION -- Local demo alert --> RESOLVE[Resolve in local dashboard state]
+  ACTION -- Firebase report --> ACK[Acknowledge in Firebase]
+  RESOLVE --> LOGDONE[Log local resolution]
+  ACK --> LIVE
+  CLEAR[Clear Demo Alerts] --> LOCALONLY[Remove local generated alerts only]
+```
 
-AuthForm --\> ProfileCheck
-
-AuthCheck -- Yes --\> ProfileCheck{Profile Exists in\\n/volunteers/uid?}
-
-ProfileCheck -- No --\> CreateProfile\[Enter Name \& Choose Avatar\\nsaveVolunteerProfile\]
-
-CreateProfile --\> ProfileScreen
-
-ProfileCheck -- Yes --\> ProfileScreen\[Profile Check-In Screen\\nDefault: ON\_SHIFT / Unassigned\]
-
-ProfileScreen --\> AssignStation\[Select Workstation\\nMain Stage, Registration, Aid Station,\\nStarting Point, Information Desk\]
-
-AssignStation --\> SetAvail\[Set Availability\\nHelping / On Break / Off Shift\]
-
-SetAvail --\> LiveOps\[Open Live Ops Dashboard\\nsrc/app/dashboard.tsx\]
-
-LiveOps --\> ActiveDuty{Active Duty Actions}
-
-ActiveDuty -- "Take Break" --\> OnBreak\[Set shiftStatus = ON\_BREAK\\nPause workPeriodStartedAt \& accumulate shiftWorkedMs\]
-
-OnBreak -- "Resume Shift" --\> OnShift\[Set shiftStatus = ON\_SHIFT\\nStart new workPeriodStartedAt\]
-
-OnShift --\> ActiveDuty
-
-ActiveDuty -- "Report Incident" --\> IncidentForm\[Select Type, Location \& Description\\npush to /incidents\]
-
-IncidentForm --\> ActiveDuty
-
-ActiveDuty -- "Clock Out" --\> OffShift\[Set shiftStatus = OFF\_SHIFT\\nReset workstation = Unassigned \& status = Standby\]
-
-OffShift --\> End(\[Shift Completed\])
-
-\`\`\`
-
-\---
-
-\## 2. Multithreading \& IPC Data Flow (Incident Alert \& Supervisor Override)
-
-\`\`\`mermaid
-
-sequenceDiagram
-
-actor Volunteer
-
-participant UI as Main UI Thread (dashboard.tsx)
-
-participant Guard as Concurrency Lock (sendingIncident)
-
-participant Worker as Background Thread / Firebase SDK
-
-participant RTDB as Firebase Realtime Database (/incidents)
-
-participant Supervisor as Supervisor Client (Subscribed Process)
-
-Volunteer-\>\>UI: Fill Incident Form \& Tap "SEND INCIDENT ALERT"
-
-UI-\>\>Guard: Check !sendingIncident \& set sendingIncident = true
-
-Guard-\>\>Worker: Dispatch async push(ref(database, "incidents"), report)
-
-Note over UI,Worker: Main UI thread continues ticking 1s shift clock without blocking
-
-Worker-\>\>RTDB: Write new incident node (status: "OPEN")
-
-RTDB--\>\>Supervisor: Push real-time snapshot via onValue(ref("incidents"))
-
-Supervisor-\>\>Supervisor: Update OPEN alert badge \& render incident card
-
-RTDB--\>\>Worker: Resolve Promise
-
-Worker--\>\>Guard: Clear sendingIncident = false \& display confirmation notice
-
-\`\`\`
+The CP2 scenario models priority routing in application code. It does not create an operating-system interrupt or write generated alerts to Firebase.

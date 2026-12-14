@@ -47,6 +47,30 @@ export function createCheckpoint2Emergency(sequence?: number): IncidentMessage {
   return incident;
 }
 
+/** Seed an open, low-priority heartbeat so the priority interrupt can be shown from a clean feed. */
+export function createRoutineTelemetry(sequence: number): IncidentMessage {
+  const createdAt = Date.now() + sequence;
+  const incident: IncidentMessage = {
+    id: `demo-routine-telemetry-${sequence}`,
+    checkpoint: 'Checkpoint 2',
+    severity: 'info',
+    priority: 3,
+    status: 'open',
+    sourceThread: 'zone-cp2-telemetry',
+    message: `Routine checkpoint heartbeat ${sequence} received.`,
+    createdAt,
+  };
+  console.log('[IPC-QUEUE]', {
+    event: 'routine_telemetry_enqueued',
+    id: incident.id,
+    checkpoint: incident.checkpoint,
+    sourceThread: incident.sourceThread,
+    priority: incident.priority,
+    createdAt: incident.createdAt,
+  });
+  return incident;
+}
+
 /**
  * Keep open alerts ahead of resolved alerts, then order by priority and recency.
  * If an emergency arrives while lower-priority open traffic exists, log the preemption.

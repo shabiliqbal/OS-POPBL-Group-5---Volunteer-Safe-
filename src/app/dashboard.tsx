@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, database } from '../../firebaseConfig';
 import { VolunteerAvatar } from '../components/volunteer-avatar';
 import { generateDemoRunners } from '../lib/demo-runners';
-import { createCheckpoint2Emergency, resolveIncidentMessage, sortIncidentsByPriority, type IncidentMessage, type QueuedIncident } from '../lib/emergency-queue';
+import { createCheckpoint2Emergency, createRoutineTelemetry, resolveIncidentMessage, sortIncidentsByPriority, type IncidentMessage, type QueuedIncident } from '../lib/emergency-queue';
 import { getNowTimestamp, WORKSTATIONS, type ShiftStatus, type VolunteerStatus, type Workstation } from '../lib/volunteer-profile';
 
 // Firebase roster fields plus explicitly marked, local-only demo runner metadata.
@@ -359,6 +359,34 @@ export default function DashboardScreen() {
     });
   }
 
+  // Run a repeatable empty-feed scenario: routine queue traffic first, then the CP2 interrupt.
+  function runCheckpoint2ChaosScenario() {
+    const scenario = ++emergencySequence.current;
+    if (demoAlerts.length > 0) {
+      console.log('[IPC-QUEUE]', {
+        event: 'previous_demo_scenario_reset',
+        removedIds: demoAlerts.map(({ id }) => id),
+      });
+    }
+    const routineAlerts = [
+      createRoutineTelemetry(scenario * 2 - 1),
+      createRoutineTelemetry(scenario * 2),
+    ];
+    const emergency = createCheckpoint2Emergency(scenario);
+    const scenarioAlerts = [...routineAlerts, emergency];
+    const mergedQueue = sortIncidentsByPriority([
+      ...queuedIncidents.filter((incident) => !incident.isDemo),
+      ...scenarioAlerts.map((incident) => ({ ...incident, isDemo: true })),
+    ]);
+    setDemoAlerts(scenarioAlerts);
+    console.log('[IPC-QUEUE]', {
+      event: 'chaos_scenario_started',
+      routineCount: routineAlerts.length,
+      interruptId: emergency.id,
+      queueOrder: mergedQueue.map(({ id, priority, status }) => ({ id, priority, status })),
+    });
+  }
+
   // Demo incidents are resolved in memory only; they are never sent to Firebase.
   function resolveDemoAlert(id: string) {
     setDemoAlerts(resolveIncidentMessage(demoAlerts, id));
@@ -487,11 +515,13 @@ export default function DashboardScreen() {
             <Pressable accessibilityRole="button" accessibilityState={{ selected: demoMode }} onPress={toggleDemoMode} style={[s.demoToggle, demoMode && s.demoToggleOn]}><Text style={[s.demoToggleText, demoMode && s.demoToggleTextOn]}>{demoMode ? 'TURN DEMO OFF' : 'TURN DEMO ON'}</Text></Pressable>
             <View style={s.demoPresets}>{([100, 250, 500] as const).map((count) => <Pressable key={count} accessibilityRole="button" accessibilityState={{ selected: demoCount === count }} onPress={() => { setDemoCount(count); setSelected((current) => current?.isDemo ? null : current); }} style={[s.demoPreset, demoCount === count && s.demoPresetSelected]}><Text style={[s.demoPresetText, demoCount === count && s.demoPresetTextSelected]}>{count} RUNNERS</Text></Pressable>)}</View>
             <View style={s.demoIncidentActions}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Run repeatable Checkpoint 2 chaos scenario" onPress={runCheckpoint2ChaosScenario} style={s.demoInject}><Text style={s.demoInjectText}>RUN CHAOS SCENARIO</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Inject Checkpoint 2 emergency" onPress={injectCheckpoint2Emergency} style={s.demoInject}><Text style={s.demoInjectText}>INJECT CP2 EMERGENCY</Text></Pressable>
               {demoAlerts.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear demo alerts" onPress={clearDemoAlerts} style={s.demoClear}><Text style={s.demoClearText}>CLEAR DEMO ALERTS</Text></Pressable> : null}
             </View>
           </View>
           {demoMode ? <Text style={s.demoNote}>Showing {demoCount} generated runners alongside {liveRoster.length} live volunteers. Turning Demo Mode off restores the live roster.</Text> : null}
+          <Text style={s.demoNote}>Run Chaos Scenario seeds two local routine alerts, then injects the CP2 emergency to show priority preemption. Resolve it in Incident Alerts; Clear Demo Alerts resets the scenario.</Text>
         </View>
         <View style={s.sectionHead}><Text style={s.sectionTitle}>TEAM SNAPSHOT</Text></View>
         {width < 560 ? <View style={[s.kpiGrid, s.kpiGridMobile]}>{[

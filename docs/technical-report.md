@@ -1,85 +1,62 @@
-# # Technical Report: VolunteerSafe
+# VolunteerSafe — Technical Report
 
-\# Technical Report: VolunteerSafe
+**Course:** BNF32303 Operating System
+**Group:** 5
+**Project:** Real-Time Volunteer Shift and Incident Coordination System
 
-\*\*Course:\*\* BNF32303 Operating System
+## 1. Problem and solution
 
-\*\*Group Number:\*\* Group 5
+Event teams need an accurate view of who is on shift, where volunteers are assigned, and which safety reports need attention. Paper rosters and informal messages make those updates difficult to coordinate. VolunteerSafe provides volunteer check-in, shift and station management, incident reporting, and a supervisor dashboard for live team status.
 
-\*\*Project Title:\*\* VolunteerSafe — Real-Time Volunteer Shift \& Incident Coordination System
+## 2. System architecture
 
-\---
+The client is built with React Native, Expo Router, and TypeScript. Firebase Authentication identifies users. Firebase Realtime Database stores real volunteer profiles, aggregate statistics, and submitted incident reports. Realtime listeners update the volunteer and supervisor views when shared records change.
 
-\## 1. Introduction \& Problem Statement
+See [System Architecture](system-architecture.md) for the one-page component diagram, data boundaries, OS concept mapping, and chaos-test demonstration sequence. See [Flowcharts](flowcharts.md) for user and incident flows.
 
-Large event operations depend on accurate personnel placement across multiple physical stations and rapid escalation when safety or medical incidents occur. Paper sign-in sheets and informal messaging channels leave supervisors without real-time headcount visibility and slow down emergency coordination.
+## 3. Operating-system concepts demonstrated
 
-\*\*VolunteerSafe\*\* addresses this challenge with a real-time cross-platform application (built with React Native, Expo Router, and Firebase Realtime Database) featuring two role-driven views:
+### Asynchronous work and responsiveness
 
-1. \*\*Volunteer View (\`src/app/index.tsx\` \& \`src/app/dashboard.tsx\`):\*\* Allows volunteers to authenticate via Firebase Auth, configure their profile and avatar, choose from \`Helping\`, \`On Break\`, and \`Off Shift\`, assign themselves to a workstation, and submit incident alerts.
-2. \*\*Supervisor / Manager Command View (\`src/app/dashboard.tsx\`):\*\* Displays live team KPIs, zone staffing progress against target headcounts, an active incident alert feed with acknowledgment controls, and live roster overrides (reassigning stations or overriding shift statuses).
+The UI updates shift timers and responds to user input while Firebase operations are asynchronous. JavaScript promises and realtime listeners let the application await network results without synchronously blocking on each request. This is an application-level concurrency example; it does not claim that the app creates a dedicated OS thread for each Firebase operation.
 
-\---
+### Inter-process communication and shared state
 
-\## 2. Team Members \& Equitable Contribution
+Separate volunteer and supervisor app instances communicate indirectly through Firebase Realtime Database. A volunteer publishes a profile update or incident report, and supervisor clients receive database changes through subscriptions. This is a distributed publish/subscribe pattern over a cloud service, rather than direct local IPC between two processes on one device.
 
-\| Name \| Matric Number \| Primary Responsibilities \|
+### Priority interrupt simulation
 
-\| :--- \| :--- \| :--- \|
+The supervisor dashboard includes a local chaos scenario. It creates routine telemetry at priority 3, then a Checkpoint 2 medical emergency at priority 1. The queue sorts open items before resolved items, lower numeric priority first, and newest first for ties. The emergency therefore moves ahead of routine open alerts. `[ZONE-CP2]` and `[IPC-QUEUE]` logs expose enqueue, preemption, ordering, and resolution events. This demonstrates priority scheduling as application logic; it does not send a hardware interrupt or change the OS scheduler.
 
-\| \*\*MUHAMMAD SHABIL IQBAL BIN MOHD SHARIL\*\* \| \*\*CN260051\*\* \| Firebase Authentication \& Realtime Database integration (\`src/lib/volunteer-profile.ts\`), Git repository management, and system debugging \|
+### State and race guards
 
-\| \*\*LUM PEI YEE\*\* \| \*\*CN250221\*\* \| Profile check-in and Live Ops dashboard UI (\`src/app/index.tsx\`, \`src/app/dashboard.tsx\`), avatar picker components, and styling (\`theme.ts\`) \|
+The UI uses operation state to prevent duplicate submissions during ongoing writes. Shift accounting records completed work periods separately from breaks, and releases a volunteer's station on clock-out.
 
-\| \*\*MUHAMMAD AMIRUL AIMAN BIN MOHD RETHA\*\* \| \*\*CN260327\*\* \| Shift lifecycle state machine (\`ON\_SHIFT\`, \`ON\_BREAK\`, \`OFF\_SHIFT\`), elapsed shift time tracking (\`shiftStartedAt\`, \`shiftWorkedMs\`), and workstation selector \|
+## 4. Data and safety boundaries
 
-\| \*\*NOR SARINA TASHA BINTI MAK SOM\*\* \| \*\*CN260056\*\* \| Incident reporting and supervisor acknowledgment workflow (\`incidents\` node), system architecture diagrams, and flowcharts (\`docs/\`) \|
+Firebase stores real volunteer records, aggregate statistics, and volunteer-submitted incidents. Demo runners and chaos-test alerts are marked generated data held in local dashboard state. They can be resolved or cleared without writing to Firebase. Demo runner records are view-only in supervisor actions.
 
-\| \*\*MUHAMMAD SYAHMI IEZAMEL BIN ABD AZIZ\*\* \| \*\*CN260375\*\* \| End-to-end multi-user testing (Volunteer vs. Supervisor roles), technical report compilation (\`docs/\`), and showcase assets (\`assets/\`) \|
+Shift values are represented by `Helping`, `On Break`, `Off Shift`, and `Standby`. Legacy or unknown availability values fall back to `Standby`.
 
-\*Development Note: During the development phase, team members collaborated through local pairing, module division, and iterative testing prior to consolidating verified modules into the main GitHub repository.\*
+## 5. Lab demonstration checklist
 
-\---
+1. Sign in with a supervisor account and open the dashboard.
+2. Optionally turn on Demo Mode and choose 100, 250, or 500 simulated runners.
+3. Open the development console and choose **Run Chaos Scenario**.
+4. Point out two priority-3 routine heartbeats, the priority-1 emergency, and the `[IPC-QUEUE]` preemption/order events.
+5. Resolve the emergency in the incident feed and show the resolution event.
+6. Clear demo alerts. Confirm that generated records are local-only and real Firebase incident data is unaffected.
 
-\## 3. System Architecture \& Technology Stack
+## 6. Team contributions
 
-- \*\*Frontend \& Routing:\*\* React 19, React Native (\`0.88.1\`), Expo (\`\~58.0\`), and Expo Router (\`src/app/\_layout.tsx\`, \`index.tsx\`, \`dashboard.tsx\`, \`explore.tsx\`).
-- \*\*Backend \& Real-Time Sync:\*\* Google Firebase Authentication (Email/Password) and \*\*Firebase Realtime Database\*\* (\`firebase/database\`) with persistent WebSocket subscriptions (\`onValue\`) and server-side timestamps (\`serverTimestamp()\`).
-- \*\*Domain \& Data Layer (\`src/lib/volunteer-profile.ts\`):\*\* Centralizes type definitions (\`VolunteerProfile\`, \`ShiftStatus\`, \`Workstation\`), real-time watchers (\`watchVolunteerProfile\`), and atomic database mutations (\`saveVolunteerProfile\`, \`updateVolunteerStatus\`, \`updateVolunteerWorkstation\`, \`updateVolunteerAvatar\`).
+| Member | Matric number | Primary contribution |
+| --- | --- | --- |
+| Muhammad Shabil Iqbal bin Mohd Sharil | CN260051 | Firebase Authentication and Realtime Database integration, repository management, and debugging |
+| Lum Pei Yee | CN250221 | Profile check-in and Live Ops dashboard UI, avatar picker, and styling |
+| Muhammad Amirul Aiman bin Mohd Retha | CN260327 | Shift lifecycle, elapsed shift tracking, and workstation selection |
+| Nor Sarina Tasha binti Mak Som | CN260056 | Incident reporting and supervisor acknowledgment workflow, architecture diagrams, and flowcharts |
+| Muhammad Syahmi Iezamel bin Abd Aziz | CN260375 | Role-based testing, report compilation, and showcase assets |
 
-\---
+## 7. Verification notes
 
-\## 4. Core Operating System Concepts Implemented
-
-\### 4.1 Multithreading \& Concurrent Execution
-
-VolunteerSafe decouples user interface rendering from asynchronous network I/O and background timers to prevent UI blocking:
-
-- \*\*Main UI Thread vs. Background Async I/O:\*\* Touch events, modal transitions, and live 1-second elapsed shift timers (\`setInterval\` updating \`clockNow\` in \`dashboard.tsx\`) execute on the UI thread, while Firebase Realtime Database read/write operations (\`set\`, \`update\`, \`push\`) execute asynchronously via non-blocking JavaScript Promises on background network threads.
-- \*\*Optimistic Concurrency \& Rollback:\*\* When a volunteer changes their shift state (\`updateShiftState\`), workstation (\`changeWorkstation\`), or availability (\`updateStatus\`), the UI updates immediately on the main thread while the asynchronous write commits to Firebase in the background. If the network write fails, \`catch\` restores \`previousProfile\` to maintain state integrity.
-
-\### 4.2 Inter-Process Communication (IPC)
-
-VolunteerSafe applies IPC principles across both local runtime layers and distributed client processes:
-
-- \*\*Distributed Shared-State IPC (Publish-Subscribe Model):\*\* Independent client instances running on volunteer and supervisor devices share state through Firebase Realtime Database paths (\`volunteers/{uid}\`, \`stats\`, and \`incidents\`). When a volunteer pushes a new incident via \`push(ref(database, 'incidents'))\` or updates their shift status, subscribed supervisor processes receive the event immediately via \`onValue\` WebSocket callbacks.
-- \*\*Native-to-JS Bridge IPC:\*\* Inside the Expo / React Native runtime, JavaScript application logic communicates with native OS networking sockets and \`AsyncStorage\` persistence across asynchronous serialized message queues.
-- \*\*Mutual Exclusion \& Race Condition Guards:\*\* State lock flags (\`savingShift\`, \`savingWorkstation\`, \`savingStatus\`, \`sendingIncident\`, \`savingAction\`) prevent duplicate concurrent writes caused by rapid user taps while an IPC database transaction is in flight.
-
-\---
-
-\## 5. Key Functional Modules \& Realtime Database Schema
-
-1. \*\*\`volunteers/{uid}\` Node:\*\* Stores \`uid\`, \`role\` (\`volunteer\` \| \`supervisor\` \| \`manager\`), \`name\`, \`shiftStatus\` (\`ON\_SHIFT\` \| \`ON\_BREAK\` \| \`OFF\_SHIFT\`), task availability (\`Helping\` or the internal standby value \`Standby\`), \`workstation\` (\`Main Stage\`, \`Registration\`, \`Aid Station\`, \`Starting Point\`, \`Information Desk\`, \`Unassigned\`), and shift timing fields (\`shiftStartedAt\`, \`shiftWorkedMs\`, \`workPeriodStartedAt\`). Legacy or unrecognized string statuses normalize to \`Standby\` when read.
-2. \*\*\`stats\` Node:\*\* Aggregates live team metrics (\`totalCount\`, \`onShiftCount\`, \`onBreakCount\`, \`helpingVolunteersCount\`) computed from active volunteer records and shared with the volunteer Team Pulse view.
-3. \*\*\`incidents\` Node:\*\* Stores incident reports (\`reporterUid\`, \`reporterName\`, \`type\`, \`location\`, \`description\`, \`status\`: \`'OPEN'\` \| \`'ACKNOWLEDGED'\`, \`createdAt\`, \`acknowledgedBy\`) pushed by volunteers and acknowledged in real time by supervisors.
-
-\---
-
-\## 6. Debugging \& Verification
-
-Key bugs identified and resolved during development:
-
-- \*\*WebSocket Listener Cleanup on Auth Transitions:\*\* Prevented stale listener leaks when signing out or switching accounts by returning unsubscribe callbacks (\`return () =\> { active = false; unsub(); }\`) inside \`useEffect\` hooks watching \`onAuthStateChanged\` and \`onValue\`.
-- \*\*Shift Timer Drift Across Breaks:\*\* Fixed inaccurate shift duration calculations when volunteers toggled between \`ON\_SHIFT\` and \`ON\_BREAK\` by separating \`shiftStartedAt\` (overall shift start) from \`workPeriodStartedAt\` (active work segment start) and accumulating completed work intervals in \`shiftWorkedMs\`.
-- \*\*Automatic Station Release on Clock-Out:\*\* Enforced automatic reset of \`workstation\` to \`'Unassigned'\` and \`status\` to \`'Standby'\` whenever \`shiftStatus\` transitions to \`'OFF\_SHIFT'\` (both via volunteer clock-out and supervisor override).
+TypeScript checking and Expo lint have passed for the current implementation. Before the live evaluation, rehearse the scenario on the target device and confirm the console is visible. This report distinguishes the application's queue simulation from OS-level interrupt handling so the demonstrated behavior can be explained accurately.
