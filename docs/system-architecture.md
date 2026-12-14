@@ -2,34 +2,13 @@
 
 ## One-page architecture and OS concept mapping
 
-```mermaid
-flowchart LR
-  subgraph DEVICE[Volunteer or supervisor device]
-    UI[React Native screens<br/>Profile and Live Ops Dashboard]
-    STATE[App state and domain logic<br/>Shift lifecycle, roster filters, incident queue]
-    TIMER[Shift clock\n1-second UI refresh]
-    UI <--> STATE
-    TIMER --> UI
-    STATE -->|Async Firebase SDK calls| NETWORK[Platform networking runtime]
-  end
+![VolunteerSafe system architecture](volunteersafe-system-architecture.svg)
 
-  NETWORK <-->|Authenticated realtime sync| RTDB[(Firebase Realtime Database)]
-  AUTH[Firebase Authentication] -->|Session| UI
-  RTDB -->|onValue subscriptions| STATE
+If your document viewer does not display the image above, open [the standalone SVG diagram](volunteersafe-system-architecture.svg) in a browser or insert that file into Word or PowerPoint. The SVG is vector artwork and stays sharp when resized.
 
-  subgraph CHAOS[Local Checkpoint 2 chaos-test queue]
-    ROUTINE[Routine telemetry<br/>Priority 3]
-    WARNING[Existing open reports<br/>Priority 2]
-    EMERGENCY[CP2 medical emergency<br/>Priority 1]
-    SORT[Stable rule: open first,<br/>priority ascending, newest first]
-    ROUTINE --> SORT
-    WARNING --> SORT
-    EMERGENCY -->|Preempts lower priority in display order| SORT
-  end
-  STATE -->|Local-only demo records| CHAOS
-```
+## OS concept boundary
 
-> **OS concept boundary:** VolunteerSafe demonstrates scheduling and interrupt ideas in an application-level queue. It does not create OS threads, send native IPC messages, or change the operating system scheduler. React Native JavaScript handles application state and asynchronous Firebase SDK calls; the platform networking stack performs network I/O. Firebase subscriptions provide distributed publish/subscribe synchronization between separate app clients.
+VolunteerSafe demonstrates scheduling and interrupt ideas in an application-level queue. It does not create OS threads, send native IPC messages, or change the operating-system scheduler. React Native JavaScript handles application state and asynchronous Firebase SDK calls; the platform networking stack performs network I/O. Firebase subscriptions provide distributed publish/subscribe synchronization between separate app clients.
 
 ## Component responsibilities
 
@@ -39,23 +18,16 @@ flowchart LR
 | `src/app/dashboard.tsx` | Volunteer and supervisor views, roster filters, incident display, demo controls | Live data comes from Firebase; generated runners and chaos-test incidents stay in local state |
 | `src/lib/volunteer-profile.ts` | Shift status types, validation, timers, and profile updates | Real volunteer records only |
 | `src/lib/demo-runners.ts` | Deterministic 100–500 runner fixtures | In-memory demo roster only |
-| `src/lib/emergency-queue.ts` | Incident model, priority ordering, CP2 emergency and routine telemetry helpers | In-memory alerts only; no Firebase imports or writes |
+| `src/lib/emergency-queue.ts` | Incident model, priority ordering, CP2 emergency and routine update helpers | In-memory alerts only; no Firebase imports or writes |
 | Firebase Realtime Database | Shared volunteer profiles, aggregate statistics, and submitted incident reports | Authenticated cloud data paths: `/volunteers`, `/stats`, and `/incidents` |
 
 ## Queue rule
 
-The supervisor incident view sorts open incidents before resolved incidents, then by priority (`1` emergency, `2` warning, `3` routine information), then by newest timestamp. The chaos scenario creates two priority-3 heartbeats and a priority-1 Checkpoint 2 medical emergency. The emergency becomes the first open item and emits structured `[ZONE-CP2]` and `[IPC-QUEUE]` console events. Resolving or clearing these generated records changes local state only.
+The supervisor incident view sorts open incidents before resolved incidents, then by priority (`1` emergency, `2` warning, `3` routine information), then by newest timestamp. The chaos scenario creates two priority-3 Checkpoint 2 updates and a priority-1 medical emergency. The emergency becomes the first open item and emits structured `[ZONE-CP2]` and `[IPC-QUEUE]` console events. Resolving or clearing generated records changes local state only.
 
 ## Live demonstration sequence
 
-1. Open the supervisor dashboard and the browser or development console.
-2. Choose **Run Chaos Scenario**. The app seeds two routine Checkpoint 2 heartbeats, then enqueues the emergency. Show the priority-preemption and queue-order logs.
-3. Resolve the emergency from **Incident Alerts**. Show the resolved event and the routine items remaining open.
+1. Open the supervisor dashboard and development console.
+2. Choose **Run Chaos Scenario**. Show the routine alerts, the CP2 emergency at the top, and the priority-preemption and queue-order logs.
+3. Resolve the emergency from **Incident Alerts**. Show the resolved event and routine updates remaining open.
 4. Choose **Clear Demo Alerts** to reset local test data. Firebase incident reports remain unchanged.
-
-## Verified application behavior
-
-- Firebase `onValue` listeners are cleaned up when their screen or user subscription changes.
-- Shift duration separates total shift time from active work periods so breaks do not accrue work time.
-- Clocking out releases the station and normalizes availability to `Standby`.
-- Demo runner edits are blocked from the Firebase supervisor mutation path.
