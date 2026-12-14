@@ -1,5 +1,5 @@
 /** Live operations dashboard for monitoring volunteer shifts, stations, tasks, and incidents. */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { onValue, push, ref, serverTimestamp, set, update } from 'firebase/database';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, database } from '../../firebaseConfig';
 import { VolunteerAvatar } from '../components/volunteer-avatar';
 import { generateDemoRunners } from '../lib/demo-runners';
+import { createCheckpoint2Emergency, resolveIncidentMessage, sortIncidentsByPriority, type IncidentMessage, type QueuedIncident } from '../lib/emergency-queue';
 import { getNowTimestamp, WORKSTATIONS, type ShiftStatus, type VolunteerStatus, type Workstation } from '../lib/volunteer-profile';
 
 // Firebase roster fields plus explicitly marked, local-only demo runner metadata.
@@ -121,6 +122,26 @@ export default function DashboardScreen() {
   const [incidentDescription, setIncidentDescription] = useState('');
   const [sendingIncident, setSendingIncident] = useState(false);
   const [incidents, setIncidents] = useState<{ id: string; report: IncidentReport }[]>([]);
+  const [demoAlerts, setDemoAlerts] = useState<IncidentMessage[]>([]);
+  const emergencySequence = useRef(0);
+  // Normalize Firebase reports and merge local chaos-test alerts into one priority-sorted view.
+  const queuedIncidents = useMemo<QueuedIncident[]>(() => sortIncidentsByPriority([
+    ...incidents.map(({ id, report }): QueuedIncident => ({
+      id,
+      checkpoint: report.location,
+      severity: report.type === 'Injury / Medical' || report.type === 'Safety Hazard' ? 'warning' : 'info',
+      priority: report.status === 'OPEN' ? 2 : 3,
+      status: report.status === 'OPEN' ? 'open' : 'resolved',
+      sourceThread: 'firebase-incidents',
+      message: report.description,
+      createdAt: report.createdAt,
+      reportType: report.type,
+      reporterName: report.reporterName,
+      firebaseId: id,
+    })),
+    ...demoAlerts.map((alert): QueuedIncident => ({ ...alert, isDemo: true })),
+  ], false), [incidents, demoAlerts]);
+  const openIncidentCount = queuedIncidents.filter((incident) => incident.status === 'open').length;
 
   // Live clock tick and async operation/feedback states
   const [clockNow, setClockNow] = useState(getNowTimestamp());
@@ -131,7 +152,7 @@ export default function DashboardScreen() {
 
   // Track Firebase Auth sign-in state and reset local dashboard state on change
   useEffect(() => onAuthStateChanged(auth, (user) => {
-    setUserId(user?.uid ?? null); setOwn(null); setRoster({}); setStats(null); setOwnRole(undefined); setDemoMode(false); setLoading(!!user); setError('');
+    setUserId(user?.uid ?? null); setOwn(null); setRoster({}); setStats(null); setOwnRole(undefined); setDemoMode(false); setDemoAlerts([]); emergencySequence.current = 0; setLoading(!!user); setError('');
     if (!user) setOwnRole(undefined);
   }), []);
 
@@ -321,6 +342,35 @@ export default function DashboardScreen() {
     }
   }
 
+  // Inject the lab emergency into local state and record its priority ordering.
+  function injectCheckpoint2Emergency() {
+    const emergency = createCheckpoint2Emergency(++emergencySequence.current);
+    const nextAlerts = [...demoAlerts, emergency];
+    const mergedQueue = sortIncidentsByPriority([
+      ...queuedIncidents,
+      { ...emergency, isDemo: true },
+    ]);
+    setDemoAlerts(nextAlerts);
+    console.log('[IPC-QUEUE]', {
+      event: 'queue_state',
+      count: mergedQueue.length,
+      openCount: mergedQueue.filter((incident) => incident.status === 'open').length,
+      orderedIncidents: mergedQueue.map(({ id, priority, status }) => ({ id, priority, status })),
+    });
+  }
+
+  // Demo incidents are resolved in memory only; they are never sent to Firebase.
+  function resolveDemoAlert(id: string) {
+    setDemoAlerts(resolveIncidentMessage(demoAlerts, id));
+  }
+
+  // Remove all injected lab alerts while preserving Firebase incident reports.
+  function clearDemoAlerts() {
+    if (demoAlerts.length === 0) return;
+    console.log('[IPC-QUEUE]', { event: 'demo_alerts_cleared', count: demoAlerts.length, ids: demoAlerts.map(({ id }) => id) });
+    setDemoAlerts([]);
+  }
+
   // Cycle a selected volunteer's workstation or override their shift status as a supervisor
   async function performSupervisorAction(action: 'reassign' | 'overrideShift') {
     if (!selected?.uid || !isSupervisor || savingAction) return;
@@ -365,12 +415,17 @@ export default function DashboardScreen() {
 
   // Count currently on-shift volunteers assigned to each monitored zone
   const zones = ZONES.map((zone) => ({ ...zone, count: baseRoster.filter(([, v]) => shiftStatus(v) === 'ON_SHIFT' && v.workstation === zone.name).length }));
-  const incidentSection = <View><View style={s.sectionHead}><Text style={s.sectionTitle}>INCIDENT ALERTS</Text><Badge color={incidents.some(({ report }) => report.status === 'OPEN') ? C.red : C.lime}>{`${incidents.filter(({ report }) => report.status === 'OPEN').length} OPEN`}</Badge></View>
-    {incidents.length === 0 ? <View style={s.incidentEmpty}><Text style={s.incidentEmptyTitle}>ALL CLEAR</Text><Text style={s.muted}>No incident reports yet. New reports appear here live.</Text></View> : <View style={s.incidentPanel}>{incidents.map(({ id, report }) => <View key={id} style={[s.incidentCard, isWideLayout && s.incidentCardWide, report.status === 'OPEN' && s.incidentOpen]}>
-      <View style={s.incidentCopy}><View style={s.incidentAlertTop}><Text style={s.incidentTitle}>{report.type.toUpperCase()}</Text><Badge color={report.status === 'OPEN' ? C.red : C.slate}>{report.status === 'OPEN' ? 'OPEN' : 'ACKNOWLEDGED'}</Badge></View>
-        <Text style={s.incidentMeta}>{report.location} · {report.reporterName} · {new Date(report.createdAt).toLocaleString()}</Text><Text style={s.incidentBody}>{report.description}</Text></View>
-      {report.status === 'OPEN' ? <Action title="ACKNOWLEDGE" secondary compact accent fullWidth={!isWideLayout} onPress={() => void acknowledgeIncident(id)} /> : null}
-    </View>)}</View>}
+  const incidentSection = <View><View style={s.sectionHead}><Text style={s.sectionTitle}>INCIDENT ALERTS</Text><Badge color={openIncidentCount > 0 ? C.red : C.lime}>{`${openIncidentCount} OPEN`}</Badge></View>
+    {queuedIncidents.length === 0 ? <View style={s.incidentEmpty}><Text style={s.incidentEmptyTitle}>ALL CLEAR</Text><Text style={s.muted}>No incident reports yet. New reports appear here live.</Text></View> : <View style={s.incidentPanel}>{queuedIncidents.map((incident) => {
+      const isOpen = incident.status === 'open';
+      const title = incident.reportType ?? (incident.severity === 'emergency' ? 'MEDICAL EMERGENCY' : incident.severity.toUpperCase());
+      return <View key={incident.id} style={[s.incidentCard, isWideLayout && s.incidentCardWide, isOpen && s.incidentOpen]}>
+        <View style={s.incidentCopy}><View style={s.incidentAlertTop}><Text style={s.incidentTitle}>{title.toUpperCase()}</Text><Badge color={isOpen ? C.red : C.slate}>{isOpen ? 'OPEN' : incident.isDemo ? 'RESOLVED' : 'ACKNOWLEDGED'}</Badge></View>
+          <Text style={s.incidentMeta}>{incident.checkpoint} · {incident.reporterName ?? incident.sourceThread} · {new Date(incident.createdAt).toLocaleString()}</Text><Text style={s.incidentBody}>{incident.message}</Text></View>
+        {isOpen && incident.isDemo ? <Action title="RESOLVE" secondary compact accent fullWidth={!isWideLayout} onPress={() => resolveDemoAlert(incident.id)} /> : null}
+        {isOpen && incident.firebaseId ? <Action title="ACKNOWLEDGE" secondary compact accent fullWidth={!isWideLayout} onPress={() => void acknowledgeIncident(incident.firebaseId!)} /> : null}
+      </View>;
+    })}</View>}
   </View>;
   const coverageSection = <View><View style={s.sectionHead}><Text style={s.sectionTitle}>PROGRESS OVERVIEW</Text><Text style={s.mutedCaps}>HEADCOUNT / TARGET</Text></View>
     {width < 560 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.zoneStrip}>{zones.map((zone) => <View key={zone.name} style={s.zoneMobileCard}><Text numberOfLines={1} style={s.zoneMobileName}>{zone.name === 'Information Desk' ? 'Info Desk' : zone.name}</Text><Text style={s.zoneMobileCount}>{zone.count}/{zone.target} staffed</Text><View style={s.zoneMobileTrack}><View style={[s.fill, { width: `${Math.min(100, zone.count / zone.target * 100)}%` }]} /></View><Text style={s.zoneMobilePercent}>{Math.round(Math.min(100, zone.count / zone.target * 100))}%</Text></View>)}</ScrollView> : <View style={s.coveragePanel}>{zones.map((zone) => <View key={zone.name} style={s.zoneRow}>
@@ -431,6 +486,10 @@ export default function DashboardScreen() {
           <View style={s.demoControls}>
             <Pressable accessibilityRole="button" accessibilityState={{ selected: demoMode }} onPress={toggleDemoMode} style={[s.demoToggle, demoMode && s.demoToggleOn]}><Text style={[s.demoToggleText, demoMode && s.demoToggleTextOn]}>{demoMode ? 'TURN DEMO OFF' : 'TURN DEMO ON'}</Text></Pressable>
             <View style={s.demoPresets}>{([100, 250, 500] as const).map((count) => <Pressable key={count} accessibilityRole="button" accessibilityState={{ selected: demoCount === count }} onPress={() => { setDemoCount(count); setSelected((current) => current?.isDemo ? null : current); }} style={[s.demoPreset, demoCount === count && s.demoPresetSelected]}><Text style={[s.demoPresetText, demoCount === count && s.demoPresetTextSelected]}>{count} RUNNERS</Text></Pressable>)}</View>
+            <View style={s.demoIncidentActions}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Inject Checkpoint 2 emergency" onPress={injectCheckpoint2Emergency} style={s.demoInject}><Text style={s.demoInjectText}>INJECT CP2 EMERGENCY</Text></Pressable>
+              {demoAlerts.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Clear demo alerts" onPress={clearDemoAlerts} style={s.demoClear}><Text style={s.demoClearText}>CLEAR DEMO ALERTS</Text></Pressable> : null}
+            </View>
           </View>
           {demoMode ? <Text style={s.demoNote}>Showing {demoCount} generated runners alongside {liveRoster.length} live volunteers. Turning Demo Mode off restores the live roster.</Text> : null}
         </View>
@@ -502,7 +561,7 @@ const s = StyleSheet.create({
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12, marginBottom: 10 }, sectionTitle: { color: C.white, fontSize: 14, fontWeight: '900', letterSpacing: 1.3 }, mutedCaps: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 }, muted: { color: C.muted, fontSize: 12, lineHeight: 18 },
   shiftCard: { borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, borderLeftWidth: 4, borderLeftColor: C.lime, padding: 16, marginBottom: 20 }, shiftTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 }, shiftTopPhone: { flexWrap: 'wrap', alignItems: 'flex-start' }, timer: { color: C.lime, fontSize: 34, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: 0.5, marginTop: 4 }, station: { alignItems: 'flex-end', justifyContent: 'center' }, stationPhone: { alignItems: 'flex-start', marginTop: 4 }, stationLabel: { color: C.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1 }, stationName: { color: C.white, fontSize: 15, fontWeight: '900', marginTop: 5, textAlign: 'right' }, stationNamePhone: { textAlign: 'left' }, shiftBottom: { borderTopWidth: 1, borderTopColor: C.line, marginTop: 13, paddingTop: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, shiftBottomPhone: { flexDirection: 'column', alignItems: 'stretch' }, name: { color: C.white, fontSize: 13, fontWeight: '800', marginTop: 3 },
   action: { minHeight: 42, backgroundColor: C.lime, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, paddingVertical: 11, flex: 1 }, actionFullWidth: { flex: 0, alignSelf: 'stretch', minHeight: 44 }, actionCompact: { flex: 0, minWidth: 148, minHeight: 40, paddingHorizontal: 13, paddingVertical: 8 }, actionSecondary: { backgroundColor: C.panel, borderWidth: 1, borderColor: C.line }, actionAccent: { borderColor: C.lime }, actionText: { color: C.bg, fontSize: 10, fontWeight: '900', letterSpacing: 0.6, textAlign: 'center' }, actionTextSecondary: { color: C.white }, actionTextAccent: { color: C.lime }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] }, actionsRow: { flexDirection: 'row', gap: 9, marginTop: 12 }, actionHint: { color: C.muted, fontSize: 10, lineHeight: 15 },
-  demoPanel: { gap: 12, padding: 14, borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel }, demoPanelHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, demoControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 9 }, demoControlsWide: { flexWrap: 'nowrap' }, demoToggle: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, demoToggleOn: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, demoToggleText: { color: C.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.6 }, demoToggleTextOn: { color: C.lime }, demoPresets: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, demoPreset: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, demoPresetSelected: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, demoPresetText: { color: C.muted, fontSize: 9, fontWeight: '800' }, demoPresetTextSelected: { color: C.lime }, demoNote: { color: C.muted, fontSize: 10, lineHeight: 15 }, demoReadOnly: { gap: 6, marginTop: 4, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: `${C.lime}55`, backgroundColor: `${C.lime}12` }, demoReadOnlyTitle: { color: C.lime, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
+  demoPanel: { gap: 12, padding: 14, borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel }, demoPanelHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, demoControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 9 }, demoControlsWide: { flexWrap: 'nowrap' }, demoToggle: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, demoToggleOn: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, demoToggleText: { color: C.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.6 }, demoToggleTextOn: { color: C.lime }, demoPresets: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, demoPreset: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, demoPresetSelected: { borderColor: C.lime, backgroundColor: `${C.lime}22` }, demoPresetText: { color: C.muted, fontSize: 9, fontWeight: '800' }, demoPresetTextSelected: { color: C.lime }, demoIncidentActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, demoInject: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 9, borderWidth: 1, borderColor: `${C.red}99`, backgroundColor: `${C.red}18` }, demoInjectText: { color: '#FCA5A5', fontSize: 9, fontWeight: '900', letterSpacing: 0.35 }, demoClear: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 9, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, demoClearText: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.35 }, demoNote: { color: C.muted, fontSize: 10, lineHeight: 15 }, demoReadOnly: { gap: 6, marginTop: 4, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: `${C.lime}55`, backgroundColor: `${C.lime}12` }, demoReadOnlyTitle: { color: C.lime, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
   loadingCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, marginBottom: 14 }, cardTitle: { color: C.white, fontSize: 12, fontWeight: '900', letterSpacing: 0.7 }, errorCard: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: `${C.red}88`, backgroundColor: `${C.red}1A`, marginBottom: 14 }, errorText: { color: '#FCA5A5', fontSize: 12, lineHeight: 18 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8 }, kpiGridWide: { flexWrap: 'nowrap' }, kpiGridMobile: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, kpi: { flexGrow: 1, flexBasis: '46%', minWidth: 0, minHeight: 116, justifyContent: 'space-between', padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#3F4B5A', backgroundColor: '#1A2029' }, kpiWide: { flexBasis: '23%', minHeight: 90, padding: 13 }, kpiMobile: { flexGrow: 1, flexBasis: '46%', minWidth: 0, minHeight: 100, padding: 12 }, kpiValue: { fontSize: 34, lineHeight: 40, fontWeight: '900', fontVariant: ['tabular-nums'] }, kpiLabel: { color: C.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.8, marginTop: 5 }, stationSmall: { color: C.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   taskCard: { borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.panel, paddingHorizontal: 13, marginBottom: 16 }, taskRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: 1, borderBottomColor: C.line }, checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: C.slate, alignItems: 'center', justifyContent: 'center' }, checkboxOn: { backgroundColor: C.lime, borderColor: C.lime }, check: { color: C.bg, fontSize: 14, fontWeight: '900' }, taskText: { color: C.white, fontSize: 12, flex: 1 }, taskDone: { color: C.muted, textDecorationLine: 'line-through' },
