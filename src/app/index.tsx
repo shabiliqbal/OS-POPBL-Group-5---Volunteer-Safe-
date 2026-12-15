@@ -42,6 +42,16 @@ function friendlyAuthError(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 
+// Profile creation is separate from Firebase Auth account creation, so explain a denied profile write clearly.
+function friendlyProfileSaveError(error: unknown) {
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code).toLowerCase() : '';
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  if (code.includes('permission_denied') || code.includes('permission-denied') || message.includes('permission denied')) {
+    return 'Your account was created, but Firebase blocked saving your volunteer profile. The Realtime Database rules for this project need to be published, then you can retry Start Shift with this account.';
+  }
+  return friendlyAuthError(error);
+}
+
 export default function VolunteerScreen() {
   const { width } = useWindowDimensions();
   const desktopLayout = width >= 900;
@@ -122,7 +132,7 @@ export default function VolunteerScreen() {
     try {
       setProfile(await saveVolunteerProfile(user.uid, cleanName, newAvatarId, 'none'));
     } catch (error) {
-      setMessage(friendlyAuthError(error));
+      setMessage(friendlyProfileSaveError(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -359,6 +369,7 @@ export default function VolunteerScreen() {
               onChangeText={setName}
               placeholder="Enter your name"
               placeholderTextColor={OutdoorPalette.mutedText}
+              maxLength={40}
               style={styles.input}
             />
             <AvatarPicker selected={newAvatarId} onSelect={setNewAvatarId} />

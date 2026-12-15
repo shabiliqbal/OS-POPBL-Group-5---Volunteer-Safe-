@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="836" viewBox="0 0 1200 850" role="img" aria-labelledby="title desc">
+  <title id="title">VolunteerSafe System Architecture</title>
+  <desc id="desc">A one-page architecture diagram showing volunteer and supervisor clients, Firebase services, the local Checkpoint 2 priority simulation, and the OS concept boundaries.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#64748B"/></marker>
+    <marker id="arrowBlue" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#2563EB"/></marker>
+    <marker id="arrowGreen" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#65A30D"/></marker>
+    <style>
+      text { font-family: Inter, Aptos, "Segoe UI", Arial, sans-serif; fill: #172033; }
+      .title { font-size: 30px; font-weight: 800; }
+      .subtitle { font-size: 14px; fill: #64748B; }
+      .panel-title { font-size: 14px; font-weight: 800; letter-spacing: .6px; }
+      .node-title { font-size: 15px; font-weight: 750; }
+      .body { font-size: 12px; fill: #475569; }
+      .small { font-size: 11px; fill: #64748B; }
+      .step-title { font-size: 13px; font-weight: 800; }
+      .step-body { font-size: 11px; fill: #475569; }
+      .dark-kicker { font-size: 14px; font-weight: 800; fill: #A3E635; }
+      .dark-title { font-size: 13px; font-weight: 750; fill: #F8FAFC; }
+      .dark-body { font-size: 11px; fill: #CBD5E1; }
+    </style>
+  </defs>
+  <rect width="1200" height="850" fill="#F8FAFC"/>
+  <text x="42" y="48" class="title">VolunteerSafe System Architecture</text>
+  <text x="44" y="73" class="subtitle">Live volunteer coordination, cloud synchronization, and the local Checkpoint 2 priority-routing demonstration</text>
+
+  <!-- Client layer -->
+  <rect x="40" y="96" width="780" height="270" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="40" y="96" width="780" height="40" rx="16" fill="#E2E8F0"/>
+  <path d="M40 120v16h780v-16" fill="#E2E8F0"/>
+  <text x="60" y="122" class="panel-title">CLIENT APPLICATIONS · REACT NATIVE / EXPO ROUTER</text>
+
+  <rect x="60" y="151" width="350" height="187" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="78" y="177" class="panel-title">VOLUNTEER CLIENT</text>
+  <rect x="78" y="190" width="314" height="54" rx="9" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="94" y="213" class="node-title">Profile &amp; Check-In UI</text>
+  <text x="94" y="232" class="small">Sign-in · shifts · station · incident form</text>
+  <path d="M235 245v12" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="78" y="263" width="314" height="57" rx="9" fill="#F0FDF4" stroke="#A3E635"/>
+  <text x="94" y="286" class="node-title">App State &amp; Domain Logic</text>
+  <text x="94" y="305" class="small">Profile validation · shift lifecycle · async SDK</text>
+
+  <rect x="430" y="151" width="370" height="187" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="448" y="177" class="panel-title">SUPERVISOR CLIENT</text>
+  <rect x="448" y="190" width="334" height="54" rx="9" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="464" y="213" class="node-title">Live Ops Dashboard</text>
+  <text x="464" y="232" class="small">KPIs · station coverage · searchable roster</text>
+  <path d="M615 245v12" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="448" y="263" width="334" height="57" rx="9" fill="#F0FDF4" stroke="#A3E635"/>
+  <text x="464" y="286" class="node-title">Local View State</text>
+  <text x="464" y="305" class="small">Filters live and demo data; chaos alerts stay local</text>
+
+  <!-- Cloud services -->
+  <rect x="850" y="96" width="310" height="270" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="850" y="96" width="310" height="40" rx="16" fill="#DBEAFE"/>
+  <path d="M850 120v16h310v-16" fill="#DBEAFE"/>
+  <text x="870" y="122" class="panel-title">FIREBASE SERVICES</text>
+  <rect x="872" y="151" width="266" height="64" rx="10" fill="#EFF6FF" stroke="#93C5FD"/>
+  <text x="890" y="177" class="node-title">Authentication</text>
+  <text x="890" y="197" class="small">Identity and user session</text>
+  <rect x="872" y="229" width="266" height="109" rx="10" fill="#EFF6FF" stroke="#93C5FD"/>
+  <text x="890" y="255" class="node-title">Realtime Database</text>
+  <text x="890" y="278" class="body">/volunteers · /stats · /incidents</text>
+  <text x="890" y="301" class="small">onValue subscriptions</text>
+  <text x="890" y="320" class="small">set · update · push</text>
+
+  <!-- Short arrows are kept in the inter-panel gutter to avoid crossing UI cards. -->
+  <path d="M820 274h25" stroke="#64748B" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <path d="M850 310h-25" stroke="#2563EB" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <text x="430" y="356" class="small">Authenticated async Firebase writes →   ← Realtime onValue updates</text>
+
+  <!-- Priority routing demonstration -->
+  <rect x="40" y="392" width="1120" height="226" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="62" y="426" class="panel-title">LOCAL CP2 CHAOS SCENARIO</text>
+  <text x="62" y="449" class="small">A repeatable app-level simulation: routine alerts enter first; the medical emergency then moves ahead in display order.</text>
+
+  <rect x="62" y="472" width="230" height="104" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="2"/>
+  <circle cx="86" cy="497" r="13" fill="#CBD5E1"/><text x="82" y="502" font-size="13" font-weight="800">1</text>
+  <text x="107" y="502" class="step-title">Routine updates</text>
+  <text x="80" y="531" class="step-body">Two local alerts · priority 3</text>
+  <text x="80" y="552" class="small">CP2 telemetry demo</text>
+
+  <path d="M294 523h24" stroke="#64748B" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <rect x="326" y="472" width="230" height="104" rx="12" fill="#FFF7ED" stroke="#FDBA74" stroke-width="2"/>
+  <circle cx="350" cy="497" r="13" fill="#FDBA74"/><text x="346" y="502" font-size="13" font-weight="800">2</text>
+  <text x="371" y="502" class="step-title">CP2 emergency</text>
+  <text x="344" y="531" class="step-body">Medical alert · priority 1</text>
+  <text x="344" y="552" class="small">zone-cp2-worker</text>
+
+  <path d="M558 523h24" stroke="#65A30D" stroke-width="3" marker-end="url(#arrowGreen)"/>
+
+  <rect x="590" y="472" width="270" height="104" rx="12" fill="#F7FEE7" stroke="#84CC16" stroke-width="2"/>
+  <circle cx="614" cy="497" r="13" fill="#A3E635"/><text x="610" y="502" font-size="13" font-weight="800">3</text>
+  <text x="635" y="502" class="step-title">Priority queue</text>
+  <text x="608" y="531" class="step-body">Open first · priorities 1, 2, 3</text>
+  <text x="608" y="552" class="small">Newest first when priorities tie</text>
+
+  <path d="M862 523h24" stroke="#64748B" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <rect x="894" y="472" width="238" height="104" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="2"/>
+  <circle cx="918" cy="497" r="13" fill="#CBD5E1"/><text x="914" y="502" font-size="13" font-weight="800">4</text>
+  <text x="939" y="502" class="step-title">Resolve or clear</text>
+  <text x="912" y="531" class="step-body">Local state only</text>
+  <text x="912" y="552" class="small">No test data in Firebase</text>
+
+  <text x="62" y="600" class="small">Console: [ZONE-CP2] enqueue / resolve · [IPC-QUEUE] routine enqueue / preemption / queue order</text>
+
+  <!-- Honest OS concept mapping -->
+  <rect x="40" y="644" width="1120" height="156" rx="16" fill="#172033"/>
+  <text x="62" y="677" class="dark-kicker">OS CONCEPT MAPPING</text>
+  <line x1="410" y1="689" x2="410" y2="777" stroke="#475569"/>
+  <line x1="785" y1="689" x2="785" y2="777" stroke="#475569"/>
+  <text x="62" y="711" class="dark-title">Asynchronous work</text>
+  <text x="62" y="735" class="dark-body">JS state and async SDK calls;</text>
+  <text x="62" y="753" class="dark-body">no dedicated worker-thread claim</text>
+  <text x="432" y="711" class="dark-title">Distributed IPC analogy</text>
+  <text x="432" y="735" class="dark-body">Separate clients share state through</text>
+  <text x="432" y="753" class="dark-body">Firebase publish / subscribe</text>
+  <text x="807" y="711" class="dark-title">Priority interrupt simulation</text>
+  <text x="807" y="735" class="dark-body">App queue only; no hardware interrupt</text>
+  <text x="807" y="753" class="dark-body">or OS scheduler change</text>
+
+  <text x="42" y="829" font-size="11" fill="#64748B">VolunteerSafe · Group 5 · System architecture and OS concept mapping</text>
+</svg>
