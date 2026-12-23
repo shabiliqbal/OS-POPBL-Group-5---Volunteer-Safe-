@@ -25,6 +25,8 @@ type Stats = { totalCount: number; helpingVolunteersCount: number; onShiftCount:
 
 // Filter options for narrowing the volunteer roster by shift state
 type Filter = 'All' | 'On Shift' | 'Helping' | 'On Break' | 'Off Shift';
+// Local dashboard presentation only; it never grants Firebase privileges.
+type PreviewRole = 'volunteer' | 'supervisor';
 
 // Event zone with a target volunteer staffing count
 type Zone = { name: string; target: number };
@@ -36,6 +38,10 @@ type IncidentType = 'Injury / Medical' | 'Safety Hazard' | 'Lost Person' | 'Equi
 type IncidentReport = { reporterUid: string; reporterName: string; type: IncidentType; location: string; description: string; status: 'OPEN' | 'ACKNOWLEDGED'; createdAt: number; acknowledgedAt?: number; acknowledgedBy?: string };
 
 const INCIDENT_TYPES: IncidentType[] = ['Injury / Medical', 'Safety Hazard', 'Lost Person', 'Equipment Issue', 'Other'];
+
+// Development builds expose the evaluator switch by default. Production builds
+// must opt in explicitly through EXPO_PUBLIC_DEMO_VIEW_SWITCHER=true.
+const DEMO_VIEW_SWITCHER_ENABLED = __DEV__ || process.env.EXPO_PUBLIC_DEMO_VIEW_SWITCHER === 'true';
 
 // Dark-mode color palette tokens used across the dashboard
 const C = { bg: '#0F172A', panel: '#1E293B', lime: '#84CC16', amber: '#F59E0B', slate: '#64748B', muted: '#94A3B8', white: '#F8FAFC', line: '#334155', red: '#EF4444' };
@@ -104,6 +110,7 @@ export default function DashboardScreen() {
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [ownRole, setOwnRole] = useState<Volunteer['role']>();
+  const [previewRole, setPreviewRole] = useState<PreviewRole>('volunteer');
   const [own, setOwn] = useState<Volunteer | null>(null);
 
   // Live roster, stats, and search/filter controls
@@ -152,7 +159,7 @@ export default function DashboardScreen() {
 
   // Track Firebase Auth sign-in state and reset local dashboard state on change
   useEffect(() => onAuthStateChanged(auth, (user) => {
-    setUserId(user?.uid ?? null); setOwn(null); setRoster({}); setStats(null); setOwnRole(undefined); setDemoMode(false); setDemoAlerts([]); emergencySequence.current = 0; setLoading(!!user); setError('');
+    setUserId(user?.uid ?? null); setOwn(null); setRoster({}); setStats(null); setOwnRole(undefined); setPreviewRole('volunteer'); setDemoMode(false); setDemoAlerts([]); emergencySequence.current = 0; setLoading(!!user); setError('');
     if (!user) setOwnRole(undefined);
   }), []);
 
@@ -166,13 +173,18 @@ export default function DashboardScreen() {
       setOwn(data);
       const role = data?.role === 'manager' || data?.role === 'supervisor' ? data.role : 'volunteer';
       setOwnRole(role);
+      setPreviewRole(role === 'manager' || role === 'supervisor' ? 'supervisor' : 'volunteer');
       setLoading(false);
     }, (e) => { if (active) { setError(e.message); setLoading(false); } });
     return () => { active = false; unsub(); };
   }, [userId]);
 
   const isSupervisor = ownRole === 'manager' || ownRole === 'supervisor';
-  const supervisorView = isSupervisor;
+  const authenticatedViewRole: PreviewRole = isSupervisor ? 'supervisor' : 'volunteer';
+  // The preview role selects components only. All Firebase subscriptions and
+  // writes below continue to use `isSupervisor`, derived from the auth profile.
+  const supervisorView = DEMO_VIEW_SWITCHER_ENABLED ? previewRole === 'supervisor' : isSupervisor;
+  const isRolePreview = supervisorView !== (authenticatedViewRole === 'supervisor');
 
   // Subscribe to aggregate team stats from Realtime Database
   useEffect(() => {
@@ -334,7 +346,11 @@ export default function DashboardScreen() {
 
   // Mark an open incident report as acknowledged by the current supervisor
   async function acknowledgeIncident(id: string) {
-    if (!userId || !isSupervisor) return;
+    if (!userId) return;
+    if (!isSupervisor) {
+      setNotice('Preview only — sign in with an authenticated supervisor account to acknowledge live incidents.');
+      return;
+    }
     try {
       await update(ref(database, `incidents/${id}`), { status: 'ACKNOWLEDGED', acknowledgedAt: getNowTimestamp(), acknowledgedBy: userId });
     } catch (e) {
@@ -401,7 +417,11 @@ export default function DashboardScreen() {
 
   // Cycle a selected volunteer's workstation or override their shift status as a supervisor
   async function performSupervisorAction(action: 'reassign' | 'overrideShift') {
-    if (!selected?.uid || !isSupervisor || savingAction) return;
+    if (!selected?.uid || savingAction) return;
+    if (!isSupervisor) {
+      setNotice('Preview only — supervisor access is required to change a live volunteer record.');
+      return;
+    }
     // Demo records are strictly view-only and cannot reach the Firebase update below.
     if (selected.isDemo) { setNotice('Demo runners are local preview data and cannot be edited.'); return; }
     const currentStatus = shiftStatus(selected);
@@ -451,7 +471,8 @@ export default function DashboardScreen() {
         <View style={s.incidentCopy}><View style={s.incidentAlertTop}><Text style={s.incidentTitle}>{title.toUpperCase()}</Text><Badge color={isOpen ? C.red : C.slate}>{isOpen ? 'OPEN' : incident.isDemo ? 'RESOLVED' : 'ACKNOWLEDGED'}</Badge></View>
           <Text style={s.incidentMeta}>{incident.checkpoint} · {incident.reporterName ?? incident.sourceThread} · {new Date(incident.createdAt).toLocaleString()}</Text><Text style={s.incidentBody}>{incident.message}</Text></View>
         {isOpen && incident.isDemo ? <Action title="RESOLVE" secondary compact accent fullWidth={!isWideLayout} onPress={() => resolveDemoAlert(incident.id)} /> : null}
-        {isOpen && incident.firebaseId ? <Action title="ACKNOWLEDGE" secondary compact accent fullWidth={!isWideLayout} onPress={() => void acknowledgeIncident(incident.firebaseId!)} /> : null}
+        {isOpen && incident.firebaseId && isSupervisor ? <Action title="ACKNOWLEDGE" secondary compact accent fullWidth={!isWideLayout} onPress={() => void acknowledgeIncident(incident.firebaseId!)} /> : null}
+        {isOpen && incident.firebaseId && !isSupervisor && supervisorView ? <Badge color={C.amber}>PREVIEW ONLY</Badge> : null}
       </View>;
     })}</View>}
   </View>;
@@ -469,12 +490,32 @@ export default function DashboardScreen() {
           <Text style={s.kicker}>{supervisorView ? 'LIVE EVENT CONTROL' : 'VOLUNTEER SAFE / LIVE OPS'}</Text>
           <View style={s.headerTitleRow}>
             <Text style={[s.title, isPhoneWeb && s.titlePhone]}>{supervisorView ? 'LIVE OPS COMMAND' : 'TEAM PULSE'}</Text>
-            <Badge color={isSupervisor ? C.lime : C.slate}>{isSupervisor ? 'SUPERVISOR' : 'VOLUNTEER'}</Badge>
+            <Badge color={isSupervisor ? C.lime : C.slate}>{isSupervisor ? 'AUTH SUPERVISOR' : 'AUTH VOLUNTEER'}</Badge>
           </View>
           <Text style={s.sub}>{supervisorView ? 'Every zone. Every shift. One live view.' : 'Your shift, your station, your crew.'}</Text>
         </View>
         {userId ? <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => void handleSignOut()} style={({ pressed }) => [s.signOutButton, pressed && s.pressed]}><Text style={s.signOutText}>SIGN OUT</Text></Pressable> : null}
       </View>
+
+      {/* Evaluator switch changes the visible dashboard only, never auth privileges. */}
+      {DEMO_VIEW_SWITCHER_ENABLED && userId && !loading ? <>
+        <View style={s.roleSwitch}>
+          <Text style={s.switchLabel}>DEMO VIEW</Text>
+          <View style={s.switchOptions}>
+            {(['volunteer', 'supervisor'] as const).map((role) => {
+              const active = previewRole === role;
+              return <Pressable key={role} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => { setPreviewRole(role); setNotice(''); }} style={[s.switchOption, active && s.switchOptionActive]}>
+                <Text style={[s.switchText, active && s.switchTextActive]}>{role === 'volunteer' ? 'VOLUNTEER' : 'SUPERVISOR'}</Text>
+              </Pressable>;
+            })}
+          </View>
+        </View>
+        {isRolePreview ? <View style={s.previewNotice}>
+          <Text style={s.previewText}><Text style={s.demoReadOnlyTitle}>PREVIEW ONLY · </Text>{isSupervisor
+            ? 'Showing the volunteer interface. Your authenticated supervisor access remains unchanged.'
+            : 'Showing the supervisor interface. Live supervisor data and privileged actions remain unavailable to this account.'}</Text>
+        </View> : null}
+      </> : null}
 
       {/* Connection loading, sign-in prompt, and error banner */}
       {loading && userId ? <View style={s.loadingCard}><ActivityIndicator color={C.lime} /><Text style={s.muted}>Connecting to live operations…</Text></View> : !userId ? <View style={s.loadingCard}><Text style={s.cardTitle}>SIGN IN TO CHECK IN</Text><Text style={s.muted}>Use the Volunteer tab to sign in and view your shift dashboard.</Text></View> : null}
@@ -556,7 +597,7 @@ export default function DashboardScreen() {
         {selected ? <>
           <View style={s.detailTitleRow}><VolunteerAvatar avatarId={selected.avatarId} size={56} /><View><Text style={s.kicker}>VOLUNTEER PROFILE</Text><Text style={s.modalName}>{selected.name ?? 'Volunteer'}</Text></View></View><View style={s.modalBadges}><Badge color={C.slate}>VOLUNTEER</Badge><Badge color={statusColor(selected)}>{labelStatus(selected).toUpperCase()}</Badge></View>
           <View style={s.detailGrid}>{selected.isDemo ? <><Detail label="BIB NUMBER" value={selected.bibNumber ?? 'Demo runner'} /><Detail label="CHECKPOINT" value={selected.checkpoint ?? 'Demo checkpoint'} /></> : null}<Detail label="STATION" value={shiftStatus(selected) === 'OFF_SHIFT' ? 'Off-site' : selected.workstation ?? 'Unassigned'} /><Detail label="SHIFT HOURS" value={`${elapsed(selected, clockNow)} elapsed`} /><Detail label="SKILL / ROLE" value={selected.skill ?? 'Not provided'} /><Detail label="PHONE" value={selected.isDemo ? 'Demo data' : selected.phone ?? 'Not on file'} /><Detail label="EMERGENCY CONTACT" value={selected.isDemo ? 'Demo data' : selected.emergencyContact ?? 'Not on file'} /><Detail label="CERTIFICATIONS" value={selected.certifications?.join(', ') ?? 'Not on file'} /><Detail label="SHIFT HISTORY" value={selected.shiftHistory?.join('\n') ?? 'No shift history available'} /></View>
-          {selected.isDemo ? <View style={s.demoReadOnly}><Text style={s.demoReadOnlyTitle}>DEMO RUNNER · LOCAL ONLY</Text><Text style={s.actionHint}>This generated record is not saved to Firebase and cannot be edited.</Text></View> : isSupervisor ? <><Text style={s.mutedCaps}>LIVE SUPERVISOR ACTIONS</Text><View style={s.actionsRow}><Action title={savingAction ? 'UPDATING…' : 'REASSIGN STATION'} secondary disabled={savingAction || shiftStatus(selected) === 'OFF_SHIFT'} onPress={() => void performSupervisorAction('reassign')} /><Action title={savingAction ? 'UPDATING…' : 'OVERRIDE STATUS'} secondary disabled={savingAction} onPress={() => void performSupervisorAction('overrideShift')} /></View><Text style={s.actionHint}>Supervisor access is enforced by Realtime Database rules.</Text></> : <Text style={s.previewText}>Supervisor permission is required to manage a live volunteer record.</Text>}
+          {selected.isDemo ? <View style={s.demoReadOnly}><Text style={s.demoReadOnlyTitle}>DEMO RUNNER · LOCAL ONLY</Text><Text style={s.actionHint}>This generated record is not saved to Firebase and cannot be edited.</Text></View> : isSupervisor ? <><Text style={s.mutedCaps}>LIVE SUPERVISOR ACTIONS</Text><View style={s.actionsRow}><Action title={savingAction ? 'UPDATING…' : 'REASSIGN STATION'} secondary disabled={savingAction || shiftStatus(selected) === 'OFF_SHIFT'} onPress={() => void performSupervisorAction('reassign')} /><Action title={savingAction ? 'UPDATING…' : 'OVERRIDE STATUS'} secondary disabled={savingAction} onPress={() => void performSupervisorAction('overrideShift')} /></View><Text style={s.actionHint}>Supervisor access is enforced by Realtime Database rules.</Text></> : <View style={s.demoReadOnly}><Text style={s.demoReadOnlyTitle}>PREVIEW ONLY · SUPERVISOR ACTIONS</Text><Text style={s.actionHint}>This account does not have supervisor privileges. Live records cannot be changed from this preview.</Text></View>}
         </> : null}
       </ScrollView></View>
     </Modal>
