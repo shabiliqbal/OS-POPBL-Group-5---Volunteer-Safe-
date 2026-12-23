@@ -42,7 +42,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "demo": "node ./scripts/start-demo.js",
     "build": "expo export --platform web",
+    "build:demo": "node ./scripts/build-demo.js",
     "lint": "expo lint"
   },
   "private": true

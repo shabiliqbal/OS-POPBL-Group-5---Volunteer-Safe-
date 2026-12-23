@@ -52,4 +52,14 @@ The iOS command requires macOS with an available iOS simulator. The Android comm
 
 ## Evaluator dashboard view toggle
 
-The Volunteer / Supervisor dashboard preview switch is enabled in development builds. Production hosting builds keep it off unless `EXPO_PUBLIC_DEMO_VIEW_SWITCHER=true` is set at build time. The switch changes the dashboard UI only: the authenticated Firebase profile role continues to control live data subscriptions and supervisor actions. A volunteer previewing the supervisor dashboard sees a clear Preview only notice and cannot acknowledge or modify live records.
+The Volunteer / Supervisor dashboard preview switch is enabled in development builds. Normal production builds keep it off. For your lecturer, download or clone the GitHub project, open a terminal in its folder, and run this one command:
+
+```
+npm run demo
+```
+
+It installs the locked dependencies automatically when needed, then starts the web demo with the optional Volunteer / Supervisor view switch enabled. It works on Windows, macOS, and Linux and requires Node.js with npm installed. Sign in and use the **DEMO VIEW** buttons above the dashboard to switch views. Stop the demo with Ctrl+C.
+
+For a static demo export instead, run `npm run build:demo`; this creates the web build in `dist/` with the switch enabled.
+
+The switch changes the dashboard UI only: the authenticated Firebase profile role continues to control live data subscriptions and supervisor actions. A volunteer previewing the supervisor dashboard sees a clear Preview only notice and cannot acknowledge or modify live records. The normal `npm run build` command leaves the switch off; production hosting builds can opt in by setting `EXPO_PUBLIC_DEMO_VIEW_SWITCHER=true` before building.
