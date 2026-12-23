@@ -49,3 +49,7 @@ npm run ios
 ```
 
 The iOS command requires macOS with an available iOS simulator. The Android command requires an Android emulator or connected device. Configure valid Firebase credentials and enable the required Firebase services before testing sign-in and shared data.
+
+## Evaluator dashboard view toggle
+
+The Volunteer / Supervisor dashboard preview switch is enabled in development builds. Production hosting builds keep it off unless `EXPO_PUBLIC_DEMO_VIEW_SWITCHER=true` is set at build time. The switch changes the dashboard UI only: the authenticated Firebase profile role continues to control live data subscriptions and supervisor actions. A volunteer previewing the supervisor dashboard sees a clear Preview only notice and cannot acknowledge or modify live records.
