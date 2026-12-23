@@ -63,3 +63,8 @@ It installs the locked dependencies automatically when needed, then starts the w
 For a static demo export instead, run `npm run build:demo`; this creates the web build in `dist/` with the switch enabled.
 
 The switch changes the dashboard UI only: the authenticated Firebase profile role continues to control live data subscriptions and supervisor actions. A volunteer previewing the supervisor dashboard sees a clear Preview only notice and cannot acknowledge or modify live records. The normal `npm run build` command leaves the switch off; production hosting builds can opt in by setting `EXPO_PUBLIC_DEMO_VIEW_SWITCHER=true` before building.
+
+## Presentation Video
+[Watch our VolunteerSafe Presentation Video](https://youtu.be/04NrvF3EKfo?si=xg7aAMTJa1MIN1NF)
+
+
